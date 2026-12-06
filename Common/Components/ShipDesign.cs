@@ -556,6 +556,15 @@ namespace Nova.Common.Components
                 return; // still not much of a ship.
             }
 
+            // Reset the accumulated per-design totals so that repeated Update() calls
+            // do not double-count weapons, bombs, and mines.
+            Weapons = new List<Weapon>();
+            ConventionalBombs = new Bomb(0, 0, 0, false);
+            SmartBombs = new Bomb(0, 0, 0, true);
+            StandardMines = new MineLayer();
+            HeavyMines = new MineLayer();
+            SpeedBumbMines = new MineLayer();
+
             // Start by copying the basic properties of the hull
             Summary = new Component(Blueprint);
 

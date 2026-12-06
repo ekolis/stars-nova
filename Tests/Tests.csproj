@@ -124,6 +124,7 @@
   <ItemGroup>
     <Compile Include="..\VersionInfo.cs" />
     <Compile Include="UnitTests\BattleEngineTest.cs" />
+    <Compile Include="UnitTests\ShipDesignTest.cs" />
     <Compile Include="IntegrationTests\BattleReportTests.cs" />
     <Compile Include="UnitTests\BombingTest.cs" />
     <Compile Include="IntegrationTests\IntelTests.cs" />
