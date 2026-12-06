@@ -269,21 +269,18 @@ namespace Nova.Common
         /// <returns>Capacity in the range 1 - 100 (%).</returns>
         public int Capacity(Race race)
         {
+            // race.MaxPopulation already applies the PRT/LRT population factors
+            // (HE, JOAT, OBRM), so no extra trait scaling is needed here.
             double maxPopulation = race.MaxPopulation;
-            
-            if (race.HasTrait("HyperExpansion"))
-            {
-                maxPopulation *= Global.PopulationFactorHyperExpansion;
-            }
 
-            // handle negative hab worlds
-            if (race.HabValue(this) < 0.0)
-            {
-                maxPopulation = 25000.0;
-            }
+            // A planet supports a fraction of the race maximum equal to its habitability
+            // value, but never less than 5% (the "red/yellow and low-value world" rule
+            // from the Stars! manual: "a 50% hab planet supports 500,000 people").
+            const double minimumCapacityFactor = 0.05;
+            double capacityFactor = Math.Max(minimumCapacityFactor, race.HabValue(this));
 
-            double capacity = (Colonists / maxPopulation) * 100;
-            
+            double capacity = (Colonists / (maxPopulation * capacityFactor)) * 100;
+
             return (int)Math.Ceiling(capacity);
         }
         
