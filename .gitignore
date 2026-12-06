@@ -4,3 +4,6 @@ obj
 build
 nova.conf
 packages
+BattleReportTest.xml
+IntelTest.xml
+unit_test.sstate
