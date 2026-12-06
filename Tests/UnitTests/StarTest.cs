@@ -35,10 +35,11 @@ namespace Nova.Tests.UnitTests
         [SetUp]
         public void Init()
         {
-            race.RadiationTolerance.Immune = false;
-            race.TemperatureTolerance.Immune = false;
-            race.GravityTolerance.Immune = false;
-            race.Traits.Remove("TT");
+            // Recreate the race and star before each test so that mutable state
+            // (tolerances, primary trait, LRTs, growth rate) does not leak between
+            // tests in this shared fixture.
+            race = new Race();
+            star = new Star();
         }
 
         /// <summary>
