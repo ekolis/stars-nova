@@ -476,11 +476,7 @@ namespace Nova.Common.Components
             get
             {
                 Update();
-                if (Weapons == null)
-                {
-                    return false;
-                }
-                return true;
+                return Weapons != null && Weapons.Count > 0;
             }
         }
         

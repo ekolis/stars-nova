@@ -44,9 +44,8 @@ namespace Nova.Tests.UnitTests
         /// <summary>
         /// Test population growth for a negative hab planet.
         /// </summary>
-        /// <returns>The amount of popluation added (may be negative).</returns>
         [Test]
-        public double NegativeHabPopGrowth()
+        public void NegativeHabPopGrowth()
         {
             // setup the star
             star.Colonists = 100000;
@@ -64,12 +63,11 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(-1500, growth);
 
-            return growth;
         }
 
         // Tests for population growth
         [Test]
-        public int LowPopGrowth()
+        public void LowPopGrowth()
         {
             // setup the star
             star.Colonists = 100000;
@@ -86,11 +84,10 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(10000, growth);
 
-            return growth;
         }
 
         [Test]
-        public int CrowdingPopGrowth()
+        public void CrowdingPopGrowth()
         {
             // setup the star
             star.Colonists = 500000;
@@ -108,11 +105,10 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(22200, growth);
 
-            return growth;
         }
 
         [Test]
-        public int MaxPopGrowth()
+        public void MaxPopGrowth()
         {
             // setup the star
             star.Colonists = 1000000;
@@ -130,11 +126,10 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(0, growth);
 
-            return growth;
         }
 
         [Test]
-        public int OvercrowdedPopGrowth()
+        public void OvercrowdedPopGrowth()
         {
             // setup the star
             star.Colonists = 1500000;
@@ -152,11 +147,10 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(-30000, growth);
 
-            return growth;
         }
 
         [Test]
-        public int VeryOvercrowdedPopGrowth()
+        public void VeryOvercrowdedPopGrowth()
         {
             // setup the star
             star.Colonists = 5000000;
@@ -174,7 +168,6 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(-600000, growth);
 
-            return growth;
         }
 
         [Test]
