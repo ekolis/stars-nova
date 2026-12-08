@@ -24,6 +24,7 @@ namespace Nova.WinForms.Gui
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Windows.Forms;
 
     using Nova.Client;
@@ -328,20 +329,7 @@ namespace Nova.WinForms.Gui
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void NextFleet_Click(object sender, System.EventArgs e)
         {
-            if (empireState.OwnedFleets.Count == 1)
-            {
-                previousFleet.Enabled = false;
-                nextFleet.Enabled = false;
-                return;
-            }
-
-            previousFleet.Enabled = true;
-            nextFleet.Enabled = true;
-
-            selectedFleet = empireState.OwnedFleets.GetNext(empireState.OwnedFleets[selectedFleet.Key]);
-
-            // Signal the change.
-            OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
+            ShowNeighbouringFleet(+1);
         }
 
 
@@ -352,7 +340,23 @@ namespace Nova.WinForms.Gui
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void PreviousFleet_Click(object sender, EventArgs e)
         {
-            if (empireState.OwnedFleets.Count == 1)
+            ShowNeighbouringFleet(-1);
+        }
+
+        /// <Summary>
+        /// Show the next (+1) or previous (-1) owned fleet.
+        /// </Summary>
+        /// <remarks>
+        /// The fleet on show may no longer be owned (a merge or split can just have removed
+        /// it), so it is not looked up in OwnedFleets by key: FleetList finds a neighbour
+        /// for it either way.
+        /// </remarks>
+        private void ShowNeighbouringFleet(int direction)
+        {
+            FleetList fleets = empireState.OwnedFleets;
+            bool showingOwnedFleet = selectedFleet != null && fleets.ContainsKey(selectedFleet.Key);
+
+            if (fleets.Count == 0 || (showingOwnedFleet && fleets.Count == 1))
             {
                 previousFleet.Enabled = false;
                 nextFleet.Enabled = false;
@@ -362,7 +366,14 @@ namespace Nova.WinForms.Gui
             previousFleet.Enabled = true;
             nextFleet.Enabled = true;
 
-            selectedFleet = empireState.OwnedFleets.GetPrevious(empireState.OwnedFleets[selectedFleet.Key]);
+            if (selectedFleet == null)
+            {
+                selectedFleet = fleets.Values.First();
+            }
+            else
+            {
+                selectedFleet = direction > 0 ? fleets.GetNext(selectedFleet) : fleets.GetPrevious(selectedFleet);
+            }
 
             // Signal the change.
             OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
@@ -460,7 +471,7 @@ namespace Nova.WinForms.Gui
             else
             {
                 previousFleet.Enabled = false;
-                previousFleet.Enabled = false;
+                nextFleet.Enabled = false;
             }
 
             groupFleetSelection.Text = "Fleet " + selectedFleet.Name;
@@ -583,6 +594,13 @@ namespace Nova.WinForms.Gui
         private void ButtonGotoFleet_Click(object sender, EventArgs e)
         {
             Fleet newFleet = GetSelectedFleetAtLocation();
+            if (newFleet == null)
+            {
+                return;
+            }
+
+            // Switch to the fleet picked in "Other fleets at this location".
+            selectedFleet = newFleet;
 
             // Inform of the selection change to all listening objects.
             OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
@@ -755,12 +773,44 @@ namespace Nova.WinForms.Gui
                         }
                     }
 
-                    selectedFleet = (otherFleet == null) ? selectedFleet : otherFleet;
+                    // Stay on a fleet that still exists. This used to switch to otherFleet after
+                    // every merge, but a merge always empties otherFleet into selectedFleet, so the
+                    // panel ended up showing a fleet that had just been removed (and Next/Previous
+                    // then crashed looking it up). A split can also empty the original fleet.
+                    if (!empireState.OwnedFleets.ContainsKey(selectedFleet.Key))
+                    {
+                        selectedFleet = SurvivingFleet(otherFleet) ?? selectedFleet;
+                    }
                 }
 
                 // Signal the change.
                 OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
             }
+        }
+
+        /// <summary>
+        /// After a split or merge, find a fleet to show in place of one that was emptied:
+        /// the other fleet of a merge if it is still owned, else the newest fleet a split made.
+        /// </summary>
+        /// <param name="otherFleet">The other fleet of a merge (null for a split).</param>
+        /// <returns>A fleet that is still owned, or null if there is none.</returns>
+        private Fleet SurvivingFleet(Fleet otherFleet)
+        {
+            if (otherFleet != null && empireState.OwnedFleets.ContainsKey(otherFleet.Key))
+            {
+                return otherFleet;
+            }
+
+            for (int i = empireState.TemporaryFleets.Count - 1; i >= 0; i--)
+            {
+                Fleet newFleet = empireState.TemporaryFleets[i];
+                if (empireState.OwnedFleets.ContainsKey(newFleet.Key))
+                {
+                    return newFleet;
+                }
+            }
+
+            return null;
         }
 
         private void ButtonCargoXfer_Click(object sender, EventArgs e)
