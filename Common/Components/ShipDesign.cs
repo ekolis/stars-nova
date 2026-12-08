@@ -58,9 +58,11 @@ namespace Nova.Common.Components
         // Mine layers which create different types of minefields.
         // Note we assume that there will be three types of minefields: standard, heavy and speed bump
         // and they can be distinguised by the % chance of collision. (0.3, 1.0 and 3.5 respectivly).
-        public MineLayer StandardMines = new MineLayer();
-        public MineLayer HeavyMines = new MineLayer();
-        public MineLayer SpeedBumbMines = new MineLayer();
+        // Each total starts empty: a plain MineLayer defaults to a laying rate of 50, which would
+        // give every design free mines and make other mine types refuse to add up.
+        public MineLayer StandardMines = NoMines(MineLayer.StandardHitChance);
+        public MineLayer HeavyMines = NoMines(MineLayer.HeavyHitChance);
+        public MineLayer SpeedBumbMines = NoMines(MineLayer.SpeedTrapHitChance);
 
         /// <summary>
         /// The image assigned to this ship design, which may be different from the default hull module component image. 
@@ -561,9 +563,9 @@ namespace Nova.Common.Components
             Weapons = new List<Weapon>();
             ConventionalBombs = new Bomb(0, 0, 0, false);
             SmartBombs = new Bomb(0, 0, 0, true);
-            StandardMines = new MineLayer();
-            HeavyMines = new MineLayer();
-            SpeedBumbMines = new MineLayer();
+            StandardMines = NoMines(MineLayer.StandardHitChance);
+            HeavyMines = NoMines(MineLayer.HeavyHitChance);
+            SpeedBumbMines = NoMines(MineLayer.SpeedTrapHitChance);
 
             // Start by copying the basic properties of the hull
             Summary = new Component(Blueprint);
@@ -666,15 +668,15 @@ namespace Nova.Common.Components
                     MineLayer layer = property as MineLayer;
                     if (layer.HitChance == MineLayer.HeavyHitChance)
                     {
-                        HeavyMines += layer * componentCount;
+                        HeavyMines = AddMines(HeavyMines, layer, componentCount);
                     }
                     else if (layer.HitChance == MineLayer.SpeedTrapHitChance)
                     {
-                        SpeedBumbMines += layer * componentCount;
+                        SpeedBumbMines = AddMines(SpeedBumbMines, layer, componentCount);
                     }
                     else
                     {
-                        StandardMines += layer * componentCount;
+                        StandardMines = AddMines(StandardMines, layer, componentCount);
                     }
                     break;
 
@@ -704,6 +706,28 @@ namespace Nova.Common.Components
                 case "Transport Ships Only":
                     break;
             }
+        }
+
+        /// <summary>
+        /// An empty mine-layer total for one kind of mine: laying rate 0.
+        /// </summary>
+        /// <param name="hitChance">The hit chance that identifies the kind of mine.</param>
+        private static MineLayer NoMines(double hitChance)
+        {
+            return new MineLayer { LayerRate = 0, HitChance = hitChance };
+        }
+
+        /// <summary>
+        /// Add a stack of mine layers to a running total of the same kind of mine.
+        /// </summary>
+        /// <remarks>
+        /// The first layer added supplies the mine stats (safe speed, damage); after that only
+        /// the laying rates add up, as MineLayer's + operator does.
+        /// </remarks>
+        private static MineLayer AddMines(MineLayer total, MineLayer layer, int componentCount)
+        {
+            MineLayer stack = layer * componentCount;
+            return total.LayerRate == 0 ? stack : total + stack;
         }
         
         
