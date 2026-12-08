@@ -87,6 +87,16 @@ namespace Nova.WinForms.Gui.Dialogs
                         SourceComposition[key] = new ShipToken(OtherComposition[key].Design, 0);
                     }
                 }
+
+                // A merge starts with every ship on this side, so OK merges the whole other fleet,
+                // as the button says; move some back across to keep them apart. It used to start
+                // with the ships where they were, so OK changed nothing. (Before partial merges were
+                // honoured, every merge moved everything whatever the dialog said, which hid this.)
+                foreach (long key in SourceComposition.Keys)
+                {
+                    SourceComposition[key].Quantity += OtherComposition[key].Quantity;
+                    OtherComposition[key].Quantity = 0;
+                }
             }
 
             designs = new List<ShipDesign>();
@@ -151,6 +161,34 @@ namespace Nova.WinForms.Gui.Dialogs
                 left.Value = newval;
                 SourceComposition[designs[index].Key].Quantity = (int)newval;
             }
-        } 
+        }
+
+        /// <summary>
+        /// Take the final counts from the boxes on OK. A number still being typed into a box
+        /// only counts once the box commits it; reading Value does that, and the box's
+        /// ValueChanged then evens up the other side.
+        /// </summary>
+        protected override void OnFormClosing(FormClosingEventArgs e)
+        {
+            if (DialogResult == DialogResult.OK && designs != null)
+            {
+                for (int i = 0; i < designs.Count; ++i)
+                {
+                    // Commit both boxes first (only one can have an edit pending), then read.
+                    CommitTyping(leftNumerics[i]);
+                    CommitTyping(rightNumerics[i]);
+                    SourceComposition[designs[i].Key].Quantity = (int)leftNumerics[i].Value;
+                    OtherComposition[designs[i].Key].Quantity = (int)rightNumerics[i].Value;
+                }
+            }
+
+            base.OnFormClosing(e);
+        }
+
+        private static void CommitTyping(NumericUpDown box)
+        {
+            // Value's getter parses any typed text into the value, raising ValueChanged.
+            _ = box.Value;
+        }
     }
 }

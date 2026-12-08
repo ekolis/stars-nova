@@ -71,8 +71,7 @@ namespace Nova.Client
         public ClientData(XmlDocument xmldoc)
         {            
             XmlNode xmlnode = xmldoc.DocumentElement;
-            XmlNode textNode;
-            
+
             while (xmlnode != null)
             {
                 try
