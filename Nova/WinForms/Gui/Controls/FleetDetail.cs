@@ -712,10 +712,10 @@ namespace Nova.WinForms.Gui
                     dia.SetFleets(selectedFleet, other);
                     if (dia.ShowDialog() == DialogResult.OK)
                     {
-                        selectedFleet.Cargo = dia.LeftCargo;
-                        selectedFleet.FuelAvailable = dia.LeftFuel;
-                        other.Cargo = dia.RightCargo;
-                        other.FuelAvailable = dia.RightFuel;
+                        // An order, made at once here and again by the server as it reads the
+                        // orders. This used to change the two fleets here only, so the server
+                        // never heard of it and the next turn put the cargo back.
+                        CargoTransferCommand.OrderBetweenFleets(commands, empireState, selectedFleet, other, dia.LeftCargo, dia.LeftFuel);
 
                         UpdateCargoMeters();
                         Invalidate();

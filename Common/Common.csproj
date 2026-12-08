@@ -161,6 +161,7 @@
     <Compile Include="Commands\SplitMergeCommand.cs" />
     <Compile Include="Commands\CommandReader.cs" />
     <Compile Include="Commands\CommandStack.cs" />
+    <Compile Include="Commands\CargoTransferCommand.cs" />
     <Compile Include="Commands\ResearchCommand.cs" />
     <Compile Include="Commands\WaypointCommand.cs" />
     <Compile Include="Commands\WaypointEdit.cs" />

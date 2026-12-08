@@ -66,6 +66,9 @@ namespace Nova.Common.Commands
                 case "splitmerge":
                     return new SplitMergeCommand(node);
 
+                case "cargotransfer":
+                    return new CargoTransferCommand(node);
+
                 default:
                     return null;
             }

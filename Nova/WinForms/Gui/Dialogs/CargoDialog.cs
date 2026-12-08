@@ -40,8 +40,6 @@ namespace Nova.ControlLibrary
         private Cargo fleetCargo;
         private Cargo starCargo;
         private ClientData clientData;
-        
-        public Dictionary<CargoMode, CargoTask> Tasks {get; private set;}
 
         /// <summary>
         /// Initializes a new instance of the CargoDialog class.
@@ -53,8 +51,6 @@ namespace Nova.ControlLibrary
             cargoBoran.ValueChanged += CargoBoran_ValueChanged;
             cargoGerman.ValueChanged += CargoGermanium_ValueChanged;
             cargoColonistsInKilotons.ValueChanged += CargoColonists_ValueChanged;
-
-            Tasks = new Dictionary<CargoMode, CargoTask>();
 
             SetTarget(fleet);
 
@@ -156,51 +152,10 @@ namespace Nova.ControlLibrary
 
         private void OkButton_Click(object sender, EventArgs e)
         {
-            Tasks.Add(CargoMode.Load, new CargoTask());
-            Tasks.Add(CargoMode.Unload, new CargoTask());
-            Tasks[CargoMode.Load].Mode = CargoMode.Load;
-            Tasks[CargoMode.Unload].Mode = CargoMode.Unload;
-            
-            // See if this is a Load, Unload or Mixed operation.            
-            // If original fleet >= dialog fleet, then Unload. Else, Load.
-            CargoMode mode;
-            
-            foreach(KeyValuePair<ResourceType, int> commodity in fleetCargo.Commodities)
-            {
-                if (fleet.Cargo[commodity.Key] >= fleetCargo[commodity.Key])
-                {
-                    mode = CargoMode.Unload;        
-                }
-                else
-                {
-                    mode = CargoMode.Load;
-                }
-                
-                Tasks[mode].Amount[commodity.Key] = Math.Abs(fleetCargo[commodity.Key] - fleet.Cargo[commodity.Key]);
-            }
-
-            WaypointCommand command;
-            foreach (CargoTask task in Tasks.Values)
-            {
-                if (task.Amount.Mass != 0)
-                {
-                    Waypoint waypoint = new Waypoint(fleet.Waypoints[0]); // copy first Waypoint
-                    waypoint.Task = task;
-                    command = new WaypointCommand(CommandMode.Add, waypoint, fleet.Key, 0); // insert always instead of first waypoint. Todo should be: add task always to actual waypoint zero.
-
-                    clientData.Commands.Push(command);
-
-                    if (command.IsValid(clientData.EmpireState))
-                    {
-                        command.ApplyToState(clientData.EmpireState);
-                        // Also perform it here, to update client state for manual xfer.
-                        if (command.Waypoint.Task.IsValid(fleet, fleet.InOrbit, clientData.EmpireState, null))
-                        {
-                            command.Waypoint.Task.Perform(fleet, fleet.InOrbit, clientData.EmpireState, null); // Load, Unload
-                        }
-                    }
-                }
-            }
+            // The transfer happens at once, here and on the server as it reads the orders,
+            // before any fleet moves. It used to be Load and Unload waypoint tasks added to the
+            // end of the route, so a fleet that already had somewhere to go left without them.
+            CargoTransferCommand.OrderWithPlanet(clientData.Commands, clientData.EmpireState, fleet, fleet.InOrbit as Star, fleetCargo);
         }
 
         /// <summary>
