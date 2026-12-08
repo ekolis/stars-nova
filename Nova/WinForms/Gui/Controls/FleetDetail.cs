@@ -104,43 +104,7 @@ namespace Nova.WinForms.Gui
             {
                 int index = wayPoints.SelectedIndices[0];
 
-                Waypoint editedWaypoint = new Waypoint();
-
-                editedWaypoint.Destination = selectedFleet.Waypoints[index].Destination;
-                editedWaypoint.Position = selectedFleet.Waypoints[index].Position;
-                editedWaypoint.Task = selectedFleet.Waypoints[index].Task;
-
-                editedWaypoint.WarpFactor = warpFactor.Value;
-
-                WaypointCommand command = new WaypointCommand(CommandMode.Edit, editedWaypoint, selectedFleet.Key, index);
-
-                // Minimizing clutter. If the last command (at all) was a speed/task change for this same waypoint,
-                // then just use that instead of adding a potentialy huge pile of speed edits.
-
-                if (commands.Count > 0)
-                {
-                    ICommand lastCommand = commands.Peek();
-
-                    // Make sure it's the same waypoint except for speed/task, and that it's not a freshly added
-                    // waypoint.
-                    if (lastCommand is WaypointCommand && (lastCommand as WaypointCommand).Waypoint != null)
-                    {
-                        if ((lastCommand as WaypointCommand).Waypoint.Destination == editedWaypoint.Destination &&
-                            (lastCommand as WaypointCommand).Waypoint.Position == editedWaypoint.Position &&
-                            (lastCommand as WaypointCommand).Mode != CommandMode.Add)
-                        {
-                            // Discard it.
-                            commands.Pop();
-                        }
-                    }
-                }
-
-                commands.Push(command);
-
-                if (command.IsValid(empireState))
-                {
-                    command.ApplyToState(empireState);
-                }
+                WaypointEdit.SetWarp(commands, empireState, selectedFleet, index, warpFactor.Value);
 
                 DisplayLegDetails(index);
             }
@@ -259,57 +223,26 @@ namespace Nova.WinForms.Gui
         }
 
         /// <Summary>
-        /// If a waypoint task changes, and a waypoint is selected, change the task at
-        /// that waypoint.
+        /// The player picked a task in the Waypoint Task box: give it to the selected waypoint.
         /// </Summary>
+        /// <remarks>
+        /// Wired to SelectionChangeCommitted, which only the player's own choice raises, so
+        /// showing a waypoint's task in the box (DisplayLegDetails) gives no order. (Nothing
+        /// was wired to this before, and the box sat below the bottom of the panel.)
+        /// </remarks>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void WaypointTaskChanged(object sender, EventArgs e)
         {
-            if (wayPoints.SelectedItems.Count <= 0)
+            // SelectedItem, not Text: the box's Text may not have caught up yet in this event.
+            string taskName = WaypointTasks.SelectedItem as string;
+
+            if (taskName == null || selectedFleet == null || wayPoints.SelectedItems.Count <= 0)
             {
                 return;
             }
 
-            int index = wayPoints.SelectedIndices[0];
-
-            Waypoint waypoint = selectedFleet.Waypoints[index];
-
-            Waypoint editedWaypoint = new Waypoint();
-
-            editedWaypoint.Destination = selectedFleet.Waypoints[index].Destination;
-            editedWaypoint.Position = selectedFleet.Waypoints[index].Position;
-            editedWaypoint.WarpFactor = selectedFleet.Waypoints[index].WarpFactor;
-
-            editedWaypoint.LoadTask(WaypointTasks.Text, null);
-
-            WaypointCommand command = new WaypointCommand(CommandMode.Edit, editedWaypoint, selectedFleet.Key, index);
-
-            // Minimizing clutter. If the last command was a speed/task change for this same waypoint,
-            // then just use that instead of adding a potentialy huge pile of task edits.
-            if (commands.Count > 0)
-            {
-                ICommand lastCommand = commands.Peek();
-
-                // Make sure it's the same waypoint except for speed/task, and that it's not a freshly added
-                // waypoint.
-                if (lastCommand is WaypointCommand && (lastCommand as WaypointCommand).Waypoint != null)
-                {
-                    if ((lastCommand as WaypointCommand).Waypoint.Destination == editedWaypoint.Destination &&
-                        (lastCommand as WaypointCommand).Waypoint.Position == editedWaypoint.Position &&
-                        (lastCommand as WaypointCommand).Mode != CommandMode.Add)
-                    {
-                        // Discard it.
-                        commands.Pop();
-                    }
-                }
-            }
-            commands.Push(command);
-
-            if (command.IsValid(empireState))
-            {
-                command.ApplyToState(empireState);
-            }
+            WaypointEdit.SetTask(commands, empireState, selectedFleet, wayPoints.SelectedIndices[0], taskName);
         }
 
         /// <Summary>
@@ -388,7 +321,10 @@ namespace Nova.WinForms.Gui
         {
             Waypoint thisWaypoint = selectedFleet.Waypoints[index];
 
-            WaypointTasks.Text = thisWaypoint.Task.Name;
+            // Show the waypoint's task. One the box doesn't offer (Load Cargo, say) shows blank,
+            // where setting Text used to leave the last waypoint's task on show.
+            string taskName = thisWaypoint.Task == null ? "None" : thisWaypoint.Task.Name;
+            WaypointTasks.SelectedIndex = WaypointTasks.FindStringExact(taskName);
 
             if (selectedFleet.Waypoints.Count == 1)
             {

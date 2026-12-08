@@ -64,7 +64,8 @@ namespace Nova.Common.Waypoints
         }
         
         /// <summary>
-        /// Cargo object representing the amount to Load or Unload.
+        /// Cargo object representing the amount to Load or Unload. An unload with nothing set
+        /// (the Waypoint Task box's "Unload Cargo") unloads everything aboard on arrival.
         /// </summary>
         public Cargo Amount { get; set; }
         
@@ -199,12 +200,16 @@ namespace Nova.Common.Waypoints
         {
             Star star = target as Star;
             
-            Message message = new Message();            
+            Message message = new Message();
+            message.Audience = fleet.Owner; // unset, it went to every player (0 means everyone)
             message.Text = "Fleet " + fleet.Name + " has unloaded its cargo at " + star.Name + ".";
             Messages.Add(message);
 
-            star.Add(Amount);
-            fleet.Cargo.Remove(Amount);
+            // Taken when the fleet arrives, so whatever it picked up on the way goes too.
+            Cargo amount = (Amount == null || Amount.Mass == 0) ? new Cargo(fleet.Cargo) : Amount;
+
+            star.Add(amount);
+            fleet.Cargo.Remove(amount);
             
             return true;    
         }
