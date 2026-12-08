@@ -579,6 +579,38 @@ namespace Nova.Common.Components
         }
 
         /// <summary>
+        /// Put the real component in each slot, found by name, and recompute the summary.
+        /// </summary>
+        /// <remarks>
+        /// A design read from XML (an orders file, or a saved command) names its fitted parts
+        /// but carries none of their properties. Until it is linked it counts as a bare hull:
+        /// no scanner, engine, weapons, cargo pods or colony module. A name with no component
+        /// keeps its placeholder.
+        /// </remarks>
+        /// <param name="allComponents">The game's components.</param>
+        public void LinkComponents(AllComponents allComponents)
+        {
+            if (Blueprint == null || !Blueprint.Properties.ContainsKey("Hull"))
+            {
+                return;
+            }
+
+            foreach (HullModule module in Hull.Modules)
+            {
+                if (module.AllocatedComponent != null && module.AllocatedComponent.Name != null)
+                {
+                    Component real = allComponents.Fetch(module.AllocatedComponent.Name);
+                    if (real != null)
+                    {
+                        module.AllocatedComponent = real;
+                    }
+                }
+            }
+
+            Update();
+        }
+
+        /// <summary>
         /// The ship design object has all information that could be found from a scan
         /// of the the ship hull modules. However scanning these for a particular piece
         /// of information is inefficient. This method reorganizes the information

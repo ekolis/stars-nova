@@ -142,18 +142,32 @@ namespace Nova.Common.Commands
             switch (Mode)
             {
                 case CommandMode.Add:
+                    LinkDesign();
                     empire.Designs.Add(Design.Key, Design);
                 break;
                 case CommandMode.Delete:
-                    empire.Designs.Remove(Design.Key);                
+                    empire.Designs.Remove(Design.Key);
                     UpdateFleetCompositions(empire);
                 break;
                 case CommandMode.Edit:
+                    LinkDesign();
                     empire.Designs.Remove(Design.Key);
                     UpdateFleetCompositions(empire);
                     empire.Designs.Add(Design.Key, Design);
                 break;
             }
+        }
+
+
+        /// <summary>
+        /// A design read from the orders file names its parts but has none of their
+        /// properties. The server keeps the design in memory, and ships are built from it, so
+        /// without this a new design scans, fights and carries nothing until the console
+        /// reloads the game. The same goes for a reopened turn's saved orders in the client.
+        /// </summary>
+        private void LinkDesign()
+        {
+            Design.LinkComponents(new AllComponents());
         }
         
         
