@@ -118,6 +118,9 @@ namespace Nova.Server
             }
             serverState.CleanupFleets();
 
+            // Inner Strength colonists breed aboard their fleets, once fleets have moved (as in Stars!).
+            new FreighterGrowthStep().Process(serverState);
+
             // remove battle from old turns
             foreach (EmpireData empire in serverState.AllEmpires.Values)
             {
