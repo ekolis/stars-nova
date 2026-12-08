@@ -80,15 +80,19 @@ namespace Nova.Ai
                 // Note: passwords have currently been disabled completely, awaiting a new more effective implementation - Dan 02 Mar 10
                 // ClientState.Initialize(commandArguments.ToArray()); 
 
+                // One copy of the AI per race at a time: the console launches it again if it has
+                // not submitted by the next check. Windows deletes the lock file when this copy
+                // exits, however it exits.
                 try
                 {
-                    intelLock = File.OpenWrite(raceName + "." + "lock");
+                    intelLock = new FileStream(LockFileName(commandArguments, raceName), FileMode.OpenOrCreate, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
                 }
                 catch (System.IO.IOException)
                 {
-                    // A copy of the AI seems to be already running, so quit.
-                    // Console.WriteLine("Unable to access turn {0} for {1}.", turnNumber, raceName);
-                    // Report.FatalError("Unable to access turn " + turnNumber + " for " + raceName + ".");
+                    // A copy of the AI is already running for this race, so quit. (This used to
+                    // carry on anyway, then crash at the end closing a lock it never had.)
+                    Console.WriteLine("The AI for {0} is already running, so this copy is stopping.", raceName);
+                    return;
                 }
 
 
@@ -114,9 +118,25 @@ namespace Nova.Ai
                 Console.WriteLine("Nova_AI encountered an error writing its orders.");
             }
 
-            intelLock.Close();
             intelLock.Dispose();
             return;
+        }
+
+        /// <summary>
+        /// The AI's lock file: in the game folder, beside the race's intel file. It used to be
+        /// made in the current folder, leaving stray .lock files wherever the game was started.
+        /// </summary>
+        /// <param name="commandArguments">The AI's command line, with the intel file.</param>
+        /// <param name="raceName">The race the AI is playing.</param>
+        /// <returns>The lock file's path.</returns>
+        private static string LockFileName(CommandArguments commandArguments, string raceName)
+        {
+            string folder = string.Empty;
+            if (commandArguments.Contains(CommandArguments.Option.IntelFileName))
+            {
+                folder = Path.GetDirectoryName(Path.GetFullPath(commandArguments[CommandArguments.Option.IntelFileName]));
+            }
+            return Path.Combine(folder, raceName + ".lock");
         }
     }
 }
