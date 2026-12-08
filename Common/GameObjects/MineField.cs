@@ -69,6 +69,22 @@ namespace Nova.Common
         /// </summary>
         public const int MinimumDecay = 10;
 
+        /// <summary>
+        /// Chance of a hit per light year flown inside a standard field, for each warp over
+        /// its safe speed.
+        /// </summary>
+        public const double StandardHitChance = 0.003;
+
+        /// <summary>
+        /// Chance of a hit per light year inside a heavy field, for each warp over its safe speed.
+        /// </summary>
+        public const double HeavyHitChance = 0.01;
+
+        /// <summary>
+        /// Chance of a hit per light year inside a speed trap, for each warp over its safe speed.
+        /// </summary>
+        public const double SpeedTrapHitChance = 0.035;
+
         public int NumberOfMines;
         public int SafeSpeed = 4;
         public MineType MineType = MineType.Standard;
@@ -131,6 +147,160 @@ namespace Nova.Common
             double rate = Math.Min(MaxDecayRate, BaseDecayRate + (PlanetDecayRate * planetsInside));
             int lost = Math.Max(MinimumDecay, (int)Math.Floor((NumberOfMines * rate) + 0.5));
             NumberOfMines = Math.Max(0, NumberOfMines - lost);
+        }
+
+        /// <summary>
+        /// The chance of a hit for each light year a fleet flies inside the field at this warp:
+        /// nothing at or below the safe speed, then the kind's chance for each warp over it.
+        /// Standard mines are 0.3% per warp, heavy 1% and speed traps 3.5%, so a fleet at warp
+        /// 9 has a 1.5% chance per light year in a standard field.
+        /// </summary>
+        /// <param name="warp">The warp the fleet is flying at.</param>
+        public double HitChancePerLightYear(int warp)
+        {
+            if (warp <= SafeSpeed)
+            {
+                return 0;
+            }
+
+            double perWarp;
+            switch (MineType)
+            {
+                case MineType.Heavy:
+                    perWarp = HeavyHitChance;
+                    break;
+                case MineType.SpeedTrap:
+                    perWarp = SpeedTrapHitChance;
+                    break;
+                default:
+                    perWarp = StandardHitChance;
+                    break;
+            }
+            return perWarp * (warp - SafeSpeed);
+        }
+
+        /// <summary>
+        /// Where a straight path runs through the field: how far along it the path goes in, and
+        /// how far along it comes out, each cut to the path's own ends.
+        /// </summary>
+        /// <param name="from">The start of the path.</param>
+        /// <param name="to">The end of the path.</param>
+        /// <param name="enter">Light years from the start to where the path enters the field
+        /// (0 if it starts inside).</param>
+        /// <param name="leave">Light years from the start to where the path leaves the field
+        /// (the path's length if it ends inside).</param>
+        /// <returns>True if some stretch of the path lies inside the field.</returns>
+        public bool PathInside(NovaPoint from, NovaPoint to, out double enter, out double leave)
+        {
+            enter = 0;
+            leave = 0;
+
+            double length = PointUtilities.Distance(from, to);
+            if (length <= 0)
+            {
+                return false;
+            }
+
+            // Points along the path are from + t * unit, for t from 0 to length. They lie on
+            // the field's edge where |from - centre + t * unit|^2 = radius^2, and the square
+            // of the radius is the number of mines.
+            double unitX = (to.X - from.X) / length;
+            double unitY = (to.Y - from.Y) / length;
+            double offsetX = from.X - Position.X;
+            double offsetY = from.Y - Position.Y;
+
+            double half = (offsetX * unitX) + (offsetY * unitY);
+            double rest = (offsetX * offsetX) + (offsetY * offsetY) - NumberOfMines;
+            double discriminant = (half * half) - rest;
+            if (discriminant <= 0)
+            {
+                return false; // misses the field, or only touches its edge
+            }
+
+            double root = Math.Sqrt(discriminant);
+            enter = Math.Max(0, -half - root);
+            leave = Math.Min(length, -half + root);
+            return leave > enter;
+        }
+
+        /// <summary>
+        /// How many light years of a straight path lie inside the field.
+        /// </summary>
+        /// <param name="from">The start of the path.</param>
+        /// <param name="to">The end of the path.</param>
+        public double LightYearsInside(NovaPoint from, NovaPoint to)
+        {
+            double enter;
+            double leave;
+            return PathInside(from, to, out enter, out leave) ? leave - enter : 0;
+        }
+
+        /// <summary>
+        /// The damage a hit does to each engine of each ship: standard mines 100 (125 to ram
+        /// scoop engines), heavy mines 500 (600), and speed traps none.
+        /// </summary>
+        /// <param name="ramScoop">Whether the ship's engines are ram scoops.</param>
+        public int DamagePerEngine(bool ramScoop)
+        {
+            switch (MineType)
+            {
+                case MineType.Heavy:
+                    return ramScoop ? 600 : 500;
+                case MineType.SpeedTrap:
+                    return 0;
+                default:
+                    return ramScoop ? 125 : 100;
+            }
+        }
+
+        /// <summary>
+        /// The least damage a hit does to a whole fleet, for each engine a ship has: standard
+        /// mines 500 (600 with ram scoops), heavy mines 2000 (2500), and speed traps none. A
+        /// small fleet shares this out, so a lone scout takes all of it.
+        /// </summary>
+        /// <param name="ramScoop">Whether the ships' engines are ram scoops.</param>
+        public int MinimumFleetDamagePerEngine(bool ramScoop)
+        {
+            switch (MineType)
+            {
+                case MineType.Heavy:
+                    return ramScoop ? 2500 : 2000;
+                case MineType.SpeedTrap:
+                    return 0;
+                default:
+                    return ramScoop ? 600 : 500;
+            }
+        }
+
+        /// <summary>
+        /// The mines a hit sets off. A field of 10 or fewer is used up. Up to 200 mines it
+        /// loses 10, up to 1000 it loses 5%, up to 5000 it loses 50, and above that 1%. Each
+        /// step meets the next (5% of 200 is 10, 5% of 1000 is 50, 1% of 5000 is 50). The
+        /// count left is rounded down.
+        /// </summary>
+        public void ReduceAfterHit()
+        {
+            int mines = NumberOfMines;
+            if (mines <= 10)
+            {
+                NumberOfMines = 0;
+            }
+            else if (mines <= 200)
+            {
+                NumberOfMines = mines - 10;
+            }
+            else if (mines <= 1000)
+            {
+                NumberOfMines = mines * 95 / 100;
+            }
+            else if (mines <= 5000)
+            {
+                NumberOfMines = mines - 50;
+            }
+            else
+            {
+                NumberOfMines = (int)((long)mines * 99 / 100);
+            }
         }
 
         /// <summary>

@@ -373,30 +373,32 @@ namespace Nova.Tests.UnitTests
             AddField(Me, 1, Here, 900, MineType.Standard); // radius 30
             Fleet fleet = MakeSpeeder(empire, 1, 20);
 
-            bool destroyed = new CheckForMinefields(server).Check(fleet);
+            MinefieldOutcome outcome = FlyEast(fleet);
 
-            Assert.IsFalse(destroyed);
+            Assert.AreEqual(MinefieldOutcome.Clear, outcome);
             Assert.AreEqual(20, fleet.Composition.Values.Single().Armor);
             Assert.IsEmpty(server.AllMessages);
         }
 
         /// <summary>
-        /// The control for the test above: at warp 9 across a 30 ly field, a hit is certain.
-        /// The field doesn't decay because a fleet crossed it (it lost 1% per fleet).
+        /// The control for the test above, with dice that always hit. (The hit model itself is
+        /// pinned in MinefieldHitTest.) A lone ship takes a standard field's fleet minimum of
+        /// 500. The hit sets off 5% of the field's mines; that is not decay, which comes once a
+        /// year in MinefieldDecayStep. (Decay used to run here, once for each fleet.)
         /// </summary>
         [Test]
         public void AnEnemyFleetInYourFieldIsHit()
         {
             Minefield field = AddField(Me, 1, Here, 900, MineType.Standard);
-            Fleet fleet = MakeSpeeder(enemy, 1, 200);
+            Fleet fleet = MakeSpeeder(enemy, 1, 1000);
 
-            bool destroyed = new CheckForMinefields(server).Check(fleet);
+            MinefieldOutcome outcome = FlyEast(fleet);
 
-            Assert.IsFalse(destroyed);
-            Assert.Less(fleet.Composition.Values.Single().Armor, 200);
-            Message message = server.AllMessages.Single();
-            Assert.AreEqual((int)Them, message.Audience);
-            Assert.AreEqual(900, field.NumberOfMines);
+            Assert.AreEqual(MinefieldOutcome.Stopped, outcome);
+            Assert.AreEqual(500, fleet.Composition.Values.Single().Armor);
+            Assert.AreEqual(1, server.AllMessages.Count(m => m.Audience == Them), "the fleet's owner is told");
+            Assert.AreEqual(1, server.AllMessages.Count(m => m.Audience == Me), "and so is the field's");
+            Assert.AreEqual(855, field.NumberOfMines);
         }
 
         /// <summary>
@@ -409,18 +411,20 @@ namespace Nova.Tests.UnitTests
         {
             AddField(Me, 1, Here, 900, MineType.Standard);
             Fleet fleet = MakeSpeeder(enemy, 1, 20);
-            CheckForMinefields check = new CheckForMinefields(server);
 
             Assert.DoesNotThrow(() =>
             {
                 foreach (Fleet each in server.IterateAllFleets())
                 {
-                    check.Check(each);
+                    Assert.AreEqual(MinefieldOutcome.Destroyed, FlyEast(each));
                 }
             });
 
             Assert.IsEmpty(fleet.Composition);
-            Assert.DoesNotThrow(() => server.AllMessages.Single().ToXml(new XmlDocument()));
+            foreach (Message message in server.AllMessages)
+            {
+                Assert.DoesNotThrow(() => message.ToXml(new XmlDocument()));
+            }
 
             server.CleanupFleets();
             Assert.IsFalse(enemy.OwnedFleets.ContainsKey(fleet.Key));
@@ -517,6 +521,17 @@ namespace Nova.Tests.UnitTests
             star.Name = name;
             star.Position = new NovaPoint(at);
             server.AllStars.Add(star.Key, star);
+        }
+
+        /// <summary>
+        /// Fly a fleet 81 ly east, a year at warp 9, and check the leg for mines with dice that
+        /// always hit.
+        /// </summary>
+        private MinefieldOutcome FlyEast(Fleet fleet)
+        {
+            NovaPoint from = new NovaPoint(fleet.Position);
+            fleet.Position = new NovaPoint(from.X + 81, from.Y);
+            return new CheckForMinefields(server, new ScriptedRandom(0)).Check(fleet, from, 9, false);
         }
 
         /// <summary>

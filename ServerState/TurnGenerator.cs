@@ -403,6 +403,7 @@ namespace Nova.Server
 
             Waypoint currentPosition = new Waypoint();
             double availableTime = 1.0;
+            bool stoppedByMines = false;
 
             while (fleet.Waypoints.Count > 0) 
             {
@@ -413,6 +414,11 @@ namespace Nova.Server
                 // -------------------
                 // Move
                 // -------------------
+
+                // Where this leg starts, and its ordered warp, for the minefield check.
+                // (Fleet.Move sets the warp to 0 when the fleet gets there.)
+                NovaPoint legStart = new NovaPoint(fleet.Position);
+                int legWarp = waypointZero.WarpFactor;
 
                 // Check for Cheap Engines failing to start
                 if (waypointZero.WarpFactor > 6 && race.Traits.Contains("CE") && rand.Next(10) == 1)
@@ -431,11 +437,20 @@ namespace Nova.Server
                      fleetMoveResult = fleet.Move(ref availableTime, race);
                 }
 
-                bool destroyed = checkForMinefields.Check(fleet);
+                MinefieldOutcome mines = checkForMinefields.Check(
+                    fleet, legStart, legWarp, fleetMoveResult == Fleet.TravelStatus.Arrived);
 
-                if (destroyed == true)
+                if (mines == MinefieldOutcome.Destroyed)
                 {
                     return true;
+                }
+
+                if (mines == MinefieldOutcome.Stopped)
+                {
+                    // A mine stopped the fleet where it went off, for the rest of the year.
+                    // That is short of the waypoint unless it went off right there.
+                    stoppedByMines = true;
+                    fleetMoveResult = fleet.GetTravelStatus();
                 }
 
                 if (fleetMoveResult == Fleet.TravelStatus.InTransit)
@@ -484,6 +499,11 @@ namespace Nova.Server
 
                 currentPosition = fleet.Waypoints[0];
                 fleet.Waypoints.RemoveAt(0);
+
+                if (stoppedByMines)
+                {
+                    break;
+                }
             }
 
             fleet.Waypoints.Insert(0, currentPosition);
