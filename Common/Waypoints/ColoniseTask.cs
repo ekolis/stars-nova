@@ -34,6 +34,11 @@ namespace Nova.Common.Waypoints
     /// </summary>
     public class ColoniseTask : IWaypointTask
     {
+        /// <summary>
+        /// The share of the colony ships' minerals left on the new colony.
+        /// </summary>
+        public const double ColonisationShare = 0.75;
+
         private List<Message> messages = new List<Message>();
         
         public List<Message> Messages
@@ -116,14 +121,16 @@ namespace Nova.Common.Waypoints
             message.Text = " You have colonised " + star.Name + ".";
             Messages.Add(message);
 
-            star.ResourcesOnHand = fleet.Cargo.ToResource();
+            // The colony ships are broken up: as in Stars! (FreeStars Rules::ScrapRecover), 75% of
+            // the minerals that built them land with the minerals aboard, on top of anything
+            // already on the surface. No resources. This used to replace the surface minerals
+            // and give 75% of one ship per design, resources included.
+            star.ResourcesOnHand += ScrapTask.MineralsBack(fleet.TotalCost, ColonisationShare) + fleet.Cargo.ToResource();
+            star.ResourcesOnHand.Energy = 0;
             star.Colonists = fleet.Cargo.ColonistNumbers;
             star.Owner = fleet.Owner;
             star.ThisRace = sender.Race;
-            
-            fleet.TotalCost.Energy = 0;            
-            star.ResourcesOnHand += fleet.TotalCost * 0.75;
-            
+
             fleet.Composition.Clear();
             
             sender.OwnedStars.Add(star);

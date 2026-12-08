@@ -46,21 +46,26 @@ namespace Nova.Server.TurnSteps
             manufacture = new Manufacture(serverState);
             
             foreach (Star star in serverState.AllStars.Values)
-            {                
+            {
+                // Resources recovered by Ultimate Recycling this year (ScrapTask).
+                int scrapped = star.ScrappedResources;
+                star.ScrappedResources = 0;
+
                 if (star.Owner == Global.Nobody || star.Colonists == 0)
                 {
                     continue;
                 }
-                
+
                 star.UpdateMinerals();
-                
+
                 // According to the allocated budget submited, update star resources.
                 // Note that this sets the allocation for research to zero for all stars
                 // which have "contribute only leftover resources to research". This
                 // makes those stars be handled after manufacturing.
                 star.UpdateResearch(serverState.AllEmpires[star.Owner].ResearchBudget);
                 star.UpdateResources();
-                
+                star.ResourcesOnHand.Energy += scrapped;
+
                 ContributeAllocatedResearch(star);
                 
                 int initialPopulation = star.Colonists;

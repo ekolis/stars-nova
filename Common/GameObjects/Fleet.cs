@@ -378,7 +378,8 @@ namespace Nova.Common
         }
 
         /// <summary>
-        /// Return the cost of a fleet. 
+        /// Return the cost of a fleet: every ship in it. (This used to add each design's cost
+        /// once, however many ships were built to it.)
         /// </summary>
         public Resources TotalCost
         {
@@ -388,7 +389,7 @@ namespace Nova.Common
 
                 foreach (ShipToken token in tokens.Values)
                 {
-                    cost += token.Design.Cost;
+                    cost += token.Design.Cost * token.Quantity;
                 }
 
                 return cost;

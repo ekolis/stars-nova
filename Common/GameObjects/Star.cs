@@ -54,6 +54,15 @@ namespace Nova.Common
         public int ResearchAllocation;
 
         /// <summary>
+        /// Resources recovered this year by scrapping a fleet here with Ultimate Recycling.
+        /// The planet update adds them to the year's production and clears them, in the same
+        /// turn as the scrapping, so they aren't saved. (Resources on hand are reset each
+        /// year, so adding them there at scrap time lost them.)
+        /// </summary>
+        [NonSerialized]
+        public int ScrappedResources;
+
+        /// <summary>
         /// The planetary scanner's normal range: it sees ships in space, not planets.
         /// </summary>
         public int ScanRange;
