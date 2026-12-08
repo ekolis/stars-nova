@@ -297,7 +297,8 @@ namespace Nova.Common
             double habitalValue = race.HabValue(this);
             double growthRate = race.GrowthRate;
 
-            if (race.HasTrait("HyperExpansion"))
+            // Traits are matched by code ("HE"), not by name.
+            if (race.HasTrait("HE"))
             {
                 growthRate *= Global.GrowthFactorHyperExpansion;
             }
@@ -311,9 +312,10 @@ namespace Nova.Common
                 // negative hab planet
                 populationGrowth = 0.1 * this.Colonists * habitalValue;
             }
-            else if (capacity < 0.25)
+            else if (capacity <= 0.25)
             {
-                // low pop planet
+                // low pop planet (at exactly 25% the crowding factor below is 1, so either
+                // branch gives the same answer; this one just has to catch it)
                 populationGrowth = Colonists * growthRate / 100.0 * habitalValue;
             }
             else if (capacity > 0.25 && capacity < 1.0)

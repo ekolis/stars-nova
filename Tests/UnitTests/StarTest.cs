@@ -108,6 +108,49 @@ namespace Nova.Tests.UnitTests
 
         }
 
+        /// <summary>
+        /// Hyper Expansion races grow at twice their chosen rate (and have half the
+        /// maximum population). Regression test: CalculateGrowth used to look for a trait
+        /// named "HyperExpansion", which never matches because traits are stored by code.
+        /// </summary>
+        [Test]
+        public void HyperExpansionDoublesGrowth()
+        {
+            star.Colonists = 100000;
+            star.Gravity = 50;
+            star.Radiation = 50;
+            star.Temperature = 50;
+
+            race.GrowthRate = 10; // 10% growth, doubled to 20% by HE
+            race.Traits.SetPrimary("HE");
+
+            // HE max population is 500,000, so 100,000 colonists is 20% full: no crowding yet.
+            int growth = star.CalculateGrowth(race);
+
+            Assert.AreEqual(20000, growth);
+        }
+
+        /// <summary>
+        /// A planet at exactly 25% capacity must still grow. Regression test: the low-pop
+        /// branch tested capacity &lt; 0.25 and the crowding branch &gt; 0.25, so exactly
+        /// 0.25 matched neither and growth came out as zero.
+        /// </summary>
+        [Test]
+        public void QuarterFullPopGrowth()
+        {
+            star.Colonists = 250000;
+            star.Gravity = 50;
+            star.Radiation = 50;
+            star.Temperature = 50;
+
+            race.GrowthRate = 10; // 10% growth
+            race.Traits.SetPrimary("SS"); // avoid the JoAT and HE complications
+
+            int growth = star.CalculateGrowth(race);
+
+            Assert.AreEqual(25000, growth);
+        }
+
         [Test]
         public void MaxPopGrowth()
         {
