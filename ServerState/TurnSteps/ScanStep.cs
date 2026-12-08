@@ -103,7 +103,7 @@ namespace Nova.Server.TurnSteps
                 if (scanner is Star)
                 {
                     scanRange = (scanner as Star).ScanRange;
-                    penScanRange = (scanner as Star).ScanRange; // TODO:(priority 6) Planetary Pen-Scan not implemented yet.
+                    penScanRange = (scanner as Star).PenScanRange;
                     empire.StarReports[scanner.Name].Update(scanner as Star, ScanLevel.Owned, serverState.TurnYear);    
                 }
                 else

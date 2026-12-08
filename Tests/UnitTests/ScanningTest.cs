@@ -63,6 +63,15 @@ namespace Nova.Tests.UnitTests
         // 150 ly away: inside the scout's normal range, outside its penetrating range.
         private static readonly NovaPoint FarAt = new NovaPoint(1227, 358);
 
+        // A homeworld, with planets 150 and 200 ly out and enemy fleets 150 and 250 ly out.
+        private const ushort Enemy = 2;
+        private const long EnemyDesignKey = 0x200000001;
+        private static readonly NovaPoint HomeAt = new NovaPoint(500, 500);
+        private static readonly NovaPoint NearPlanetAt = new NovaPoint(650, 500);
+        private static readonly NovaPoint FarPlanetAt = new NovaPoint(300, 500);
+        private static readonly NovaPoint NearFleetAt = new NovaPoint(500, 650);
+        private static readonly NovaPoint FarFleetAt = new NovaPoint(500, 250);
+
         private AllComponents allComponents;
 
         [SetUp]
@@ -175,12 +184,215 @@ namespace Nova.Tests.UnitTests
         }
 
         // ---------------------------------------------------------------------
+        // Planetary scanners. In Stars! (FreeStars' Planet::GetScanSpace/GetScanPenetrating)
+        // a planet with a scanner scans with the best planetary scanner its owner can build,
+        // which has a normal range and a penetrating range of its own.
+
+        /// <summary>
+        /// The best planetary scanner a race can build: the Snoopers once it has the tech,
+        /// but never for No Advanced Scanners, and nothing at all for Alternate Reality.
+        /// </summary>
+        [TestCase("JOAT", null, "Snooper 320X", 320, 160)]
+        [TestCase("JOAT", "NAS", "Scoper 280", 280, 0)]
+        [TestCase("AR", null, null, 0, 0)]
+        public void ARaceGetsTheBestScannerItCanBuild(string primary, string secondary, string expected, int normal, int penetrating)
+        {
+            EmpireData empire = AnEmpire(Me, new TechLevel(3, 10, 3, 0, 0, 0), primary, secondary);
+
+            Component best = empire.BestPlanetaryScanner();
+
+            if (expected == null)
+            {
+                Assert.IsNull(best);
+                return;
+            }
+
+            Assert.AreEqual(expected, best.Name);
+            Scanner ranges = (Scanner)best.Properties["Scanner"];
+            Assert.AreEqual(normal, ranges.NormalScan);
+            Assert.AreEqual(penetrating, ranges.PenetratingScan);
+        }
+
+        /// <summary>
+        /// Research puts each new component on the race's list whether its traits bar it or
+        /// not, so the choice has to check the traits itself.
+        /// </summary>
+        [TestCase("JOAT", "NAS", "Snooper 320X", "Scoper 280")]
+        [TestCase("AR", null, "Scoper 280", null)]
+        public void ABarredScannerOnTheListIsPassedOver(string primary, string secondary, string barred, string expected)
+        {
+            EmpireData empire = AnEmpire(Me, new TechLevel(3, 10, 3, 0, 0, 0), primary, secondary);
+            empire.AvailableComponents.Add(allComponents.Fetch(barred));
+
+            Component best = empire.BestPlanetaryScanner();
+
+            Assert.AreEqual(expected, best == null ? null : best.Name);
+        }
+
+        /// <summary>
+        /// Matthew's game: the homeworld's panel says "Scoper 220", but the game started it
+        /// at 50 ly and only the name changed. After one turn it scans the full 220 ly, and
+        /// sees a fleet 150 ly out. Scopers can't penetrate, so a planet as near stays
+        /// unexplored.
+        /// </summary>
+        [Test]
+        public void AStaleHomeworldScansAsFarAsItsScanner()
+        {
+            SimpleServerData server = new SimpleServerData();
+            EmpireData empire = AnEmpire(Me, new TechLevel(0, 6, 0, 0, 0, 0), "JOAT", null);
+            Star home = AStaleHomeworld(server, empire);
+            AddStar(server, "Near", NearPlanetAt, gravity: 50);
+            Fleet near = AnEnemyFleet(server, empire, 11, NearFleetAt);
+            Fleet far = AnEnemyFleet(server, empire, 12, FarFleetAt);
+
+            new OrdersTurnGenerator(server, () => { }).Generate();
+
+            Assert.AreEqual("Scoper 220", home.ScannerType);
+            Assert.AreEqual(220, home.ScanRange, "normal range");
+            Assert.AreEqual(0, home.PenScanRange, "penetrating range");
+            Assert.IsTrue(empire.FleetReports.ContainsKey(near.Key), "a fleet 150 ly out is in range");
+            Assert.IsFalse(empire.FleetReports.ContainsKey(far.Key), "a fleet 250 ly out isn't");
+            Assert.AreEqual(Global.Unset, empire.StarReports["Near"].Year, "a Scoper doesn't explore planets");
+        }
+
+        /// <summary>
+        /// Once the race can build a Snooper the homeworld uses it, and its yellow circle
+        /// explores the planets inside it.
+        /// </summary>
+        [Test]
+        public void ASnooperExploresThePlanetsInsideItsPenetratingRange()
+        {
+            SimpleServerData server = new SimpleServerData();
+            EmpireData empire = AnEmpire(Me, new TechLevel(3, 10, 3, 0, 0, 0), "JOAT", null);
+            Star home = AStaleHomeworld(server, empire);
+            Star near = AddStar(server, "Near", NearPlanetAt, gravity: 50);
+            AddStar(server, "Far", FarPlanetAt, gravity: 50);
+
+            new OrdersTurnGenerator(server, () => { }).Generate();
+
+            Assert.AreEqual("Snooper 320X", home.ScannerType);
+            Assert.AreEqual(320, home.ScanRange, "normal range");
+            Assert.AreEqual(160, home.PenScanRange, "penetrating range");
+            Assert.AreEqual(ThisYear + 1, empire.StarReports["Near"].Year, "a planet 150 ly out is explored");
+            Assert.AreEqual(near.Gravity, empire.StarReports["Near"].Gravity, "its environment is known");
+            Assert.AreEqual(Global.Unset, empire.StarReports["Far"].Year, "a planet 200 ly out isn't");
+        }
+
+        /// <summary>
+        /// A colony has no planetary scanner until one is built there, so a better scanner
+        /// doesn't give it one. Nor does the scanner name that research used to write on
+        /// every planet: three AI colonies in Matthew's save say "Scoper 150" but scan 0 ly.
+        /// </summary>
+        [TestCase("None")]
+        [TestCase("Scoper 150")]
+        public void AColonyWithoutAScannerStaysWithout(string scannerType)
+        {
+            SimpleServerData server = new SimpleServerData();
+            EmpireData empire = AnEmpire(Me, new TechLevel(3, 10, 3, 0, 0, 0), "JOAT", null);
+            server.TurnYear = ThisYear;
+            server.AllEmpires.Add(empire.Id, empire);
+            Star colony = AddStar(server, "Colony", NearPlanetAt, gravity: 50);
+            colony.Owner = Me;
+            colony.ScannerType = scannerType;
+            empire.OwnedStars.Add(colony);
+
+            new OrdersTurnGenerator(server, () => { }).Generate();
+
+            Assert.AreEqual("None", colony.ScannerType);
+            Assert.IsFalse(colony.HasScanner);
+            Assert.AreEqual(0, colony.ScanRange);
+            Assert.AreEqual(0, colony.PenScanRange);
+        }
+
+        /// <summary>
+        /// The penetrating range is saved with the planet, so the client can draw it.
+        /// </summary>
+        [Test]
+        public void APlanetsPenetratingRangeIsSaved()
+        {
+            Star star = new Star();
+            star.Name = "Home";
+            star.FitScanner(allComponents.Fetch("Snooper 320X"));
+
+            Star loaded = new Star(star.ToXml(new XmlDocument()));
+
+            Assert.AreEqual("Snooper 320X", loaded.ScannerType);
+            Assert.AreEqual(320, loaded.ScanRange);
+            Assert.AreEqual(160, loaded.PenScanRange);
+        }
+
+        // ---------------------------------------------------------------------
+
+        private static EmpireData AnEmpire(ushort id, TechLevel tech, string primary, string secondary)
+        {
+            EmpireData empire = new EmpireData();
+            empire.Id = id;
+            empire.TurnYear = ThisYear;
+            empire.Race.Traits.SetPrimary(primary);
+            if (secondary != null)
+            {
+                empire.Race.Traits.Add(secondary);
+            }
+
+            empire.ResearchLevels = tech;
+            empire.AvailableComponents = new RaceComponents(empire.Race, tech);
+            return empire;
+        }
+
+        /// <summary>
+        /// A homeworld as Matthew's save has it: named for the Scoper 220 it was given at
+        /// the start of the game, but still scanning only 50 ly. It has no colonists, so the
+        /// turn does no research or production there.
+        /// </summary>
+        private static Star AStaleHomeworld(SimpleServerData server, EmpireData empire)
+        {
+            server.TurnYear = ThisYear;
+            server.AllEmpires.Add(empire.Id, empire);
+
+            Star home = AddStar(server, "Home", HomeAt, gravity: 50);
+            home.Owner = empire.Id;
+            home.ScannerType = "Scoper 220";
+            home.ScanRange = 50;
+            empire.OwnedStars.Add(home);
+            return home;
+        }
+
+        /// <summary>
+        /// An enemy's unarmed frigate, waiting out in space.
+        /// </summary>
+        private Fleet AnEnemyFleet(SimpleServerData server, EmpireData mine, uint id, NovaPoint at)
+        {
+            EmpireData enemy;
+            if (!server.AllEmpires.TryGetValue(Enemy, out enemy))
+            {
+                enemy = AnEmpire(Enemy, new TechLevel(0), "JOAT", null);
+                server.AllEmpires.Add(enemy.Id, enemy);
+                enemy.Designs.Add(EnemyDesignKey, DesignAFrigate(Enemy, EnemyDesignKey, "Raider", null));
+                mine.EmpireReports.Add(enemy.Id, new EmpireIntel(enemy));
+                enemy.EmpireReports.Add(mine.Id, new EmpireIntel(mine));
+            }
+
+            Fleet fleet = new Fleet("Raider #" + id, Enemy, id, new NovaPoint(at));
+            fleet.Composition.Add(EnemyDesignKey, new ShipToken(enemy.Designs[EnemyDesignKey], 1));
+            fleet.Waypoints.Add(new Waypoint { Position = new NovaPoint(at), Destination = "Space", Task = new NoTask() });
+            enemy.AddOrUpdateFleet(fleet);
+            return fleet;
+        }
 
         /// <summary>
         /// The client's design, as the designer makes it from the real components: Matthew's
         /// "Scanner", a Frigate with Ferret Scanners in its scanner and general slots.
         /// </summary>
         private ShipDesign DesignAScout()
+        {
+            return DesignAFrigate(Me, DesignKey, "Scanner", "Ferret Scanner");
+        }
+
+        /// <summary>
+        /// A Frigate with a fuel scoop, and the given scanner (if any) in its scanner and
+        /// general slots.
+        /// </summary>
+        private ShipDesign DesignAFrigate(ushort owner, long key, string name, string scanner)
         {
             Component frigate = allComponents.Fetch("Frigate");
             Assert.IsNotNull(frigate, "components.xml has the Frigate");
@@ -194,14 +406,18 @@ namespace Nova.Tests.UnitTests
                         break;
                     case "Scanner":
                     case "General Purpose":
-                        Fit(module, "Ferret Scanner");
+                        if (scanner != null)
+                        {
+                            Fit(module, scanner);
+                        }
+
                         break;
                 }
             }
 
-            ShipDesign design = new ShipDesign(DesignKey);
-            design.Name = "Scanner";
-            design.Owner = Me;
+            ShipDesign design = new ShipDesign(key);
+            design.Name = name;
+            design.Owner = owner;
             design.Type = ItemType.Ship;
             design.Blueprint = frigate;
             design.Icon = AllShipIcons.Data.GetIconBySource("Frigate0000.png");

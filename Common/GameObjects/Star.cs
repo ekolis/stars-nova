@@ -28,6 +28,7 @@ namespace Nova.Common
     using System.Xml;
     
     using Nova.Common;
+    using Nova.Common.Components;
 
     /// <summary>
     /// This object represents a Star system, the basic unit of stars-nova settlement/expansion.
@@ -51,8 +52,22 @@ namespace Nova.Common
         public int Factories;
         public int Mines;
         public int ResearchAllocation;
+
+        /// <summary>
+        /// The planetary scanner's normal range: it sees ships in space, not planets.
+        /// </summary>
         public int ScanRange;
+
+        /// <summary>
+        /// The planetary scanner's penetrating range: it also sees other planets' details.
+        /// </summary>
+        public int PenScanRange;
+
         public string DefenseType = "None";
+
+        /// <summary>
+        /// The name of the planetary scanner fitted, or "None".
+        /// </summary>
         public string ScannerType = "None";
 
         // The following values are percentages of the permissable range of each
@@ -600,6 +615,9 @@ namespace Nova.Common
                         case "scanrange":
                             ScanRange = int.Parse(mainNode.FirstChild.Value, System.Globalization.CultureInfo.InvariantCulture);
                             break;
+                        case "penscanrange":
+                            PenScanRange = int.Parse(mainNode.FirstChild.Value, System.Globalization.CultureInfo.InvariantCulture);
+                            break;
                         case "defensetype":
                             DefenseType = mainNode.FirstChild.Value;
                             break;
@@ -717,7 +735,12 @@ namespace Nova.Common
             {
                 Global.SaveData(xmldoc, xmlelStar, "ScanRange", ScanRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
-            
+
+            if (PenScanRange != 0)
+            {
+                Global.SaveData(xmldoc, xmlelStar, "PenScanRange", PenScanRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
             Global.SaveData(xmldoc, xmlelStar, "DefenseType", DefenseType);
             Global.SaveData(xmldoc, xmlelStar, "ScannerType", ScannerType);
             Global.SaveData(xmldoc, xmlelStar, "Gravity", Gravity.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -738,8 +761,39 @@ namespace Nova.Common
         public StarIntel GenerateReport(ScanLevel scan, int year)
         {
             StarIntel report = new StarIntel(this, scan, year);
-            
+
             return report;
+        }
+
+        /// <summary>
+        /// True if the planet has a planetary scanner. The home planet starts with one; Nova
+        /// has no way yet to build one anywhere else.
+        /// </summary>
+        public bool HasScanner
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(ScannerType) && ScannerType != "None";
+            }
+        }
+
+        /// <summary>
+        /// Fit a planetary scanner, taking its name and both its ranges.
+        /// </summary>
+        /// <remarks>
+        /// In Stars! a planet's scanner is always the best planetary scanner its owner can
+        /// build (FreeStars: <c>Player</c> picks the best <c>PlanetScanSpace</c> and
+        /// <c>PlanetScanPen</c> components, and <c>Planet::GetScanSpace</c> /
+        /// <c>GetScanPenetrating</c> use them). Only the Snoopers penetrate.
+        /// </remarks>
+        /// <param name="scanner">A planetary scanner component.</param>
+        public void FitScanner(Component scanner)
+        {
+            Scanner ranges = scanner.Properties["Scanner"] as Scanner;
+
+            ScannerType = scanner.Name;
+            ScanRange = ranges.NormalScan;
+            PenScanRange = ranges.PenetratingScan;
         }
     }
 }

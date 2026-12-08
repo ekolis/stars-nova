@@ -200,7 +200,12 @@ namespace Nova.WinForms.Gui
 
             resourceDisplay.Value = selectedStar.ResourcesOnHand;
 
+            // Normal range, then penetrating range if it has one: "320/160".
             scannerRange.Text = selectedStar.ScanRange.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (selectedStar.PenScanRange > 0)
+            {
+                scannerRange.Text += "/" + selectedStar.PenScanRange.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
             scannerType.Text = selectedStar.ScannerType;
 
             if (selectedStar.Starbase == null)

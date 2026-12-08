@@ -572,6 +572,43 @@ namespace Nova.Common
         {
             return OwnedFleets.Values.Select(fleet => fleet as Mappable).Concat(OwnedStars.Values.Select(star => star as Mappable));
         }
+
+
+        /// <summary>
+        /// The best planetary scanner this empire can build: the longest normal range, then
+        /// the longest penetrating range. Components the race's traits bar are skipped (no
+        /// Snoopers for No Advanced Scanners). Null if there is none: Alternate Reality races
+        /// can't build planetary scanners.
+        /// </summary>
+        public Component BestPlanetaryScanner()
+        {
+            Component best = null;
+            Scanner bestRanges = null;
+
+            foreach (Component component in AvailableComponents.Values)
+            {
+                if (component.Type != ItemType.PlanetaryInstallations || !component.Properties.ContainsKey("Scanner"))
+                {
+                    continue;
+                }
+
+                if (!RaceComponents.IsAvailableTo(component, Race))
+                {
+                    continue;
+                }
+
+                Scanner ranges = component.Properties["Scanner"] as Scanner;
+                if (best == null ||
+                    ranges.NormalScan > bestRanges.NormalScan ||
+                    (ranges.NormalScan == bestRanges.NormalScan && ranges.PenetratingScan > bestRanges.PenetratingScan))
+                {
+                    best = component;
+                    bestRanges = ranges;
+                }
+            }
+
+            return best;
+        }
         
         
         /// <summary>

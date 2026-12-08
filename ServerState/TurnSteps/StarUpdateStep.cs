@@ -85,8 +85,41 @@ namespace Nova.Server.TurnSteps
                 star.UpdateResearch(serverState.AllEmpires[star.Owner].ResearchBudget);
                 star.UpdateResources();
             }
+
+            RefitPlanetaryScanners();
         }
-        
+
+        /// <summary>
+        /// Give every planet that has a scanner its owner's best planetary scanner, as in
+        /// Stars!. Done each year, after research, so a newly researched scanner takes over at
+        /// once and a game saved with a stale range puts itself right.
+        /// </summary>
+        private void RefitPlanetaryScanners()
+        {
+            foreach (Star star in serverState.AllStars.Values)
+            {
+                if (star.Owner == Global.Nobody || !star.HasScanner)
+                {
+                    continue;
+                }
+
+                // Before this was fixed, researching a planetary scanner renamed the scanner on
+                // every planet, those without one too. Every planetary scanner reaches 50 ly
+                // or more, so a named scanner with no range is one of those: it has none.
+                if (star.ScanRange == 0)
+                {
+                    star.ScannerType = "None";
+                    continue;
+                }
+
+                Component best = serverState.AllEmpires[star.Owner].BestPlanetaryScanner();
+                if (best != null)
+                {
+                    star.FitScanner(best);
+                }
+            }
+        }
+
         /// <summary>
         /// Contributes allocated research from the star.
         /// </summary>
@@ -206,22 +239,18 @@ namespace Nova.Server.TurnSteps
                     empire.AvailableComponents.Add(component);                    
                     Message newComponentMessage = null;
                     
-                    if (component.Properties.ContainsKey("Scanner") && component.Type == ItemType.PlanetaryInstallations)
+                    if (component.Properties.ContainsKey("Scanner") &&
+                        component.Type == ItemType.PlanetaryInstallations &&
+                        RaceComponents.IsAvailableTo(component, empire.Race))
                     {
+                        // RefitPlanetaryScanners fits it, once the year's research is done.
+                        // (This used to rename the scanner only, leaving its range as it was,
+                        // and it gave one to planets that had none.)
                         newComponentMessage = new Message(
                             empire.Id,
-                            "All existing planetary scanners has been replaced by " + component.Name + " " + component.Type,
+                            "All existing planetary scanners have been replaced by " + component.Name + " " + component.Type,
                             "NewComponentMessage",
                             null);
-                        
-                        foreach (Star star in empire.OwnedStars.Values)
-                        {
-                            if (star.Owner == empire.Id &&
-                                star.ScannerType != string.Empty)
-                            {
-                                star.ScannerType = component.Name;
-                            }
-                        }
                     }
                     else
                     {

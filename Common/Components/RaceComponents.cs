@@ -93,29 +93,42 @@ namespace Nova.Common.Components
                     continue;
                 }
 
-                // check if the component is restricted by this race's Primary or Secondary traits.
-                bool restricted = false;
-                foreach (string trait in AllTraits.TraitKeys)
-                {
-                    bool hasTrait = race.HasTrait(trait);
-                    RaceAvailability availability = component.Restrictions.Availability(trait);
-                    if (availability == RaceAvailability.not_available && hasTrait)
-                    {
-                        restricted = true;
-                        break;
-                    }
-                    if (availability == RaceAvailability.required && !hasTrait)
-                    {
-                        restricted = true;
-                        break;
-                    }
-                }
-
-                if (!restricted)
+                if (IsAvailableTo(component, race))
                 {
                     Add(component.Name, component);
                 }
             }
+        }
+
+        /// <summary>
+        /// Check a component against a race's Primary and Secondary traits: a trait may bar
+        /// it, or it may need one.
+        /// </summary>
+        /// <param name="component">The component to check.</param>
+        /// <param name="race">The race that would use it.</param>
+        /// <returns>True if the race's traits allow it.</returns>
+        public static bool IsAvailableTo(Component component, Race race)
+        {
+            if (component.Restrictions == null)
+            {
+                return true;
+            }
+
+            foreach (string trait in AllTraits.TraitKeys)
+            {
+                bool hasTrait = race.HasTrait(trait);
+                RaceAvailability availability = component.Restrictions.Availability(trait);
+                if (availability == RaceAvailability.not_available && hasTrait)
+                {
+                    return false;
+                }
+                if (availability == RaceAvailability.required && !hasTrait)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

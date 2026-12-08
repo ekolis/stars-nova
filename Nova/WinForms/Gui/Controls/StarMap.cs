@@ -242,13 +242,21 @@ namespace Nova.WinForms.Gui
                 }
             }
 
-            // (2) Fleet pen-scanners scanners.
+            // (2) Fleet and planetary pen-scanners.
 
             foreach (Fleet fleet in clientState.EmpireState.OwnedFleets.Values)
             {
                 if (fleet.Owner == clientState.EmpireState.Id)
                 {
                     DrawCircle(g, srScanBrush, (Point)fleet.Position, fleet.PenScanRange);
+                }
+            }
+
+            foreach (Star report in clientState.EmpireState.OwnedStars.Values)
+            {
+                if (report.Owner == clientState.EmpireState.Id)
+                {
+                    DrawCircle(g, srScanBrush, (Point)report.Position, report.PenScanRange);
                 }
             }
 
