@@ -79,6 +79,11 @@ namespace Nova.ControlLibrary
         private int boxOldRightPosition = 85;
         private int boxMoveIncrement = 1;
         private TimerOptions timerAction;
+
+        // Hold-to-repeat timing for the four buttons, like a scroll bar arrow: one step
+        // the moment a button goes down, then a pause, then a steady repeat while held.
+        private const int RepeatDelayMs = 400;
+        private const int RepeatIntervalMs = 100;
         private int immunityCost = 841;
 
         // values used in converting the bar position to environment values
@@ -177,6 +182,7 @@ namespace Nova.ControlLibrary
             this.leftScroll.Text = "<";
             this.leftScroll.MouseDown += new System.Windows.Forms.MouseEventHandler(this.LeftScroll_MouseDown);
             this.leftScroll.MouseUp += new System.Windows.Forms.MouseEventHandler(this.RangeMouseUp);
+            this.leftScroll.MouseCaptureChanged += new System.EventHandler(this.StopRepeating);
             // 
             // Bar
             // 
@@ -198,6 +204,7 @@ namespace Nova.ControlLibrary
             this.rightScroll.Text = ">";
             this.rightScroll.MouseDown += new System.Windows.Forms.MouseEventHandler(this.RightScroll_MouseDown);
             this.rightScroll.MouseUp += new System.Windows.Forms.MouseEventHandler(this.RangeMouseUp);
+            this.rightScroll.MouseCaptureChanged += new System.EventHandler(this.StopRepeating);
             // 
             // Expand
             // 
@@ -209,6 +216,7 @@ namespace Nova.ControlLibrary
             this.expand.Text = "< >";
             this.expand.MouseDown += new System.Windows.Forms.MouseEventHandler(this.Expand_MouseDown);
             this.expand.MouseUp += new System.Windows.Forms.MouseEventHandler(this.RangeMouseUp);
+            this.expand.MouseCaptureChanged += new System.EventHandler(this.StopRepeating);
             // 
             // Contract
             // 
@@ -220,6 +228,7 @@ namespace Nova.ControlLibrary
             this.contract.Text = "> <";
             this.contract.MouseDown += new System.Windows.Forms.MouseEventHandler(this.Contract_MouseDown);
             this.contract.MouseUp += new System.Windows.Forms.MouseEventHandler(this.RangeMouseUp);
+            this.contract.MouseCaptureChanged += new System.EventHandler(this.StopRepeating);
             // 
             // BoxSpan
             // 
@@ -345,6 +354,43 @@ namespace Nova.ControlLibrary
         /// ----------------------------------------------------------------------------
         private void Timer1_Tick(object sender, System.EventArgs e)
         {
+            // The first tick ends the initial pause; from here on, repeat at the steady rate.
+            timer1.Interval = RepeatIntervalMs;
+            Step();
+        }
+
+        /// <summary>
+        /// Start acting on a button press: move one step straight away (so a quick tap is
+        /// always exactly one step), then keep stepping on the timer for as long as the
+        /// button is held.
+        /// </summary>
+        private void StartRepeating(TimerOptions action, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left)
+            {
+                return;
+            }
+
+            this.timerAction = action;
+            Step();
+            timer1.Interval = RepeatDelayMs;
+            timer1.Start();
+        }
+
+        /// <summary>
+        /// Stop repeating when a button loses the mouse (e.g. focus moves to another
+        /// window mid-press), so no MouseUp ever arrives to stop it.
+        /// </summary>
+        private void StopRepeating(object sender, EventArgs e)
+        {
+            timer1.Stop();
+        }
+
+        /// <summary>
+        /// Move or resize the indicator bar by one increment, as set by TimerAction.
+        /// </summary>
+        private void Step()
+        {
             int increment = this.boxMoveIncrement;
 
             this.boxOldRightPosition = this.boxRightPosition;
@@ -401,7 +447,10 @@ namespace Nova.ControlLibrary
                     break;
             }
 
-            RangeChanged(this, this.boxLeftPosition, this.boxRightPosition, this.boxOldLeftPosition, this.boxOldRightPosition);
+            if (RangeChanged != null)
+            {
+                RangeChanged(this, this.boxLeftPosition, this.boxRightPosition, this.boxOldLeftPosition, this.boxOldRightPosition);
+            }
 
             this.bar.Invalidate();
         }
@@ -416,8 +465,7 @@ namespace Nova.ControlLibrary
         /// ----------------------------------------------------------------------------
         private void LeftScroll_MouseDown(object sender, MouseEventArgs e)
         {
-            this.timerAction = TimerOptions.MoveLeft;
-            timer1.Start();
+            StartRepeating(TimerOptions.MoveLeft, e);
         }
 
 
@@ -444,8 +492,7 @@ namespace Nova.ControlLibrary
         /// ----------------------------------------------------------------------------
         private void RightScroll_MouseDown(object sender, MouseEventArgs e)
         {
-            this.timerAction = TimerOptions.MoveRight;
-            timer1.Start();
+            StartRepeating(TimerOptions.MoveRight, e);
         }
 
 
@@ -458,8 +505,7 @@ namespace Nova.ControlLibrary
         /// ----------------------------------------------------------------------------
         private void Contract_MouseDown(object sender, MouseEventArgs e)
         {
-            this.timerAction = TimerOptions.Shrink;
-            timer1.Start();
+            StartRepeating(TimerOptions.Shrink, e);
         }
 
 
@@ -472,8 +518,7 @@ namespace Nova.ControlLibrary
         /// ----------------------------------------------------------------------------
         private void Expand_MouseDown(object sender, MouseEventArgs e)
         {
-            this.timerAction = TimerOptions.Expand;
-            timer1.Start();
+            StartRepeating(TimerOptions.Expand, e);
         }
         
         private void ImmunityCheckBox_CheckedChanged(object sender, EventArgs e)
