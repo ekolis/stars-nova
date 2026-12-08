@@ -223,6 +223,7 @@ namespace Nova.Common.Waypoints
             Star star = target as Star;
             
             Message message = new Message();
+            message.Audience = fleet.Owner; // unset, it went to every player (0 means everyone)
             message.Text = "Fleet " + fleet.Name + " has loaded cargo from " + star.Name + ".";
             Messages.Add(message);            
 

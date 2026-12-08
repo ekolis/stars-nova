@@ -179,6 +179,27 @@ namespace Nova.Tests.UnitTests
             Assert.AreEqual((int)Me, unload.Messages.Single().Audience, "only the owner hears of it");
         }
 
+        /// <summary>
+        /// The "has loaded cargo" message had no audience, and 0 means every player, so
+        /// everyone heard of each load.
+        /// </summary>
+        [Test]
+        public void OnlyTheOwnerHearsOfALoad()
+        {
+            Star mars = MakeStar("Mars", Me, 5000);
+            ark.InOrbit = mars;
+            CargoTask load = new CargoTask();
+            load.Mode = CargoMode.Load;
+            load.Amount.ColonistsInKilotons = 20;
+
+            Assert.IsTrue(load.IsValid(ark, mars, empire, empire));
+            load.Perform(ark, mars, empire, empire);
+
+            Assert.AreEqual(20, ark.Cargo.ColonistsInKilotons);
+            Assert.AreEqual(3000, mars.Colonists);
+            Assert.AreEqual((int)Me, load.Messages.Single().Audience, "only the owner hears of it");
+        }
+
         [Test]
         public void AnUnloadOfSetAmountsUnloadsJustThose()
         {
