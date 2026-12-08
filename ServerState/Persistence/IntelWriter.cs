@@ -88,7 +88,12 @@ namespace Nova.Server
                     turnData.AllScores = new List<ScoreRecord>();
                 }
 
-                serverState.GameFolder = FileSearcher.GetFolder(Global.ServerFolderKey, Global.ServerFolderName);
+                // The game's own folder, however the console opened it. nova.conf's
+                // ServerFolder names the last game created, which may be another game.
+                if (string.IsNullOrEmpty(serverState.GameFolder))
+                {
+                    serverState.GameFolder = FileSearcher.GetFolder(Global.ServerFolderKey, Global.ServerFolderName);
+                }
                 if (serverState.GameFolder == null)
                 {
                     Report.Error("Intel Writer: WriteIntel() - Unable to create file \"Nova.intel\".");
