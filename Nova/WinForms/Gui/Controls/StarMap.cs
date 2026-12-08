@@ -515,6 +515,9 @@ namespace Nova.WinForms.Gui
         /// </remarks>
         private void DetermineVisibleMinefields()
         {
+            // Start afresh each turn, or a field that has since decayed away stays drawn.
+            this.visibleMinefields.Clear();
+
             List<Fleet> playersFleets = new List<Fleet>();
 
             foreach (Fleet fleet in clientState.EmpireState.OwnedFleets.Values)

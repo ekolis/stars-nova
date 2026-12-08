@@ -30,8 +30,15 @@ namespace Nova.Common.Waypoints
     using Nova.Common;
     
     /// <summary>
-    /// Performs Star Colonisation.
+    /// The Lay Mines order: a standing order to lay mines at this waypoint.
     /// </summary>
+    /// <remarks>
+    /// As in Stars!, it isn't done once on arrival. The order stays with the waypoint, and
+    /// each year the fleet spends there without moving, the server's MineLayingStep lays a
+    /// year's mines into the owner's field (or starts one). Stars! also offers a number of
+    /// years; Nova has no way to choose one yet, so the order lasts until it is changed or
+    /// the fleet moves on.
+    /// </remarks>
     public class LayMinesTask : IWaypointTask
     {
         private List<Message> messages = new List<Message>();
@@ -52,7 +59,7 @@ namespace Nova.Common.Waypoints
         }
         
         /// <summary>
-        /// Load: Read in a ColoniseTask from and XmlNode representation.
+        /// Load: Read in a LayMinesTask from and XmlNode representation.
         /// </summary>
         /// <param name="node">An XmlNode containing a representation of a ProductionUnit</param>
         public LayMinesTask(XmlNode node)
@@ -80,34 +87,12 @@ namespace Nova.Common.Waypoints
             return true;           
         }
         
+        /// <summary>
+        /// Nothing happens on arrival: a fleet that has just moved lays no mines that year.
+        /// The order stays with the waypoint, and MineLayingStep lays the mines (see remarks).
+        /// </summary>
         public bool Perform(Fleet fleet, Mappable target, EmpireData sender, EmpireData receiver)
         {
-            // See if a Minefield is already here (owned by us). We allow a
-            // certaintolerance in distance because it is unlikely that the
-            // waypoint has been set exactly right.
-            
-            //TODO: Implement per empire minefields.
-            /*foreach (Minefield minefield in serverState.AllMinefields.Values)
-            {
-                if (PointUtilities.IsNear(fleet.Position, minefield.Position))
-                {
-                    if (minefield.Owner == fleet.Owner)
-                    {
-                        minefield.NumberOfMines += fleet.NumberOfMines;
-                        return true;
-                    }
-                }
-            }
-    
-            // No Minefield found. Start a new one.
-    
-            Minefield newField = new Minefield();
-    
-            newField.Position = fleet.Position;
-            newField.Owner = fleet.Owner;
-            newField.NumberOfMines = fleet.NumberOfMines;
-    
-            serverState.AllMinefields[newField.Key] = newField;*/
             return true;
         }
         

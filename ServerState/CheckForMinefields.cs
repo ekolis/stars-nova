@@ -45,33 +45,37 @@ namespace Nova.Server
         /// <summary>
         /// Do a check for minefileds.
         /// </summary>
+        /// <remarks>
+        /// A fleet is never hit by its own empire's mines. Minefields decay once a year in
+        /// MinefieldDecayStep, not here.
+        /// </remarks>
         /// <param name="fleet">A moving fleet.</param>
-        /// <returns>Returns false.</returns>
+        /// <returns>True if the mines destroyed the fleet. The fleet is left empty for
+        /// ServerData.CleanupFleets to remove, as this runs while the fleets are being gone
+        /// through.</returns>
         public bool Check(Fleet fleet)
         {
             foreach (Minefield minefield in serverState.AllMinefields.Values)
             {
+                if (minefield.Owner == fleet.Owner)
+                {
+                    continue;
+                }
+
                 if (IsInField(fleet, minefield))
                 {
                     bool hit = CheckForHit(fleet, minefield);
                     if (hit)
                     {
                         InflictDamage(fleet, minefield);
+                        if (fleet.Composition.Count == 0)
+                        {
+                            return true;
+                        }
                     }
-                }
-
-                // Minefields dedcay 1% each year. Fields of less than 10 mines are
-                // just not worth bothering about.
-                // FIXME (priority 5) - Minefiled decay has nothing to do with moving fleets and should be processed seperately.
-                // FIXME (priority 5) - Minefield decay rates depend on what is in the field (stars).
-                minefield.NumberOfMines -= minefield.NumberOfMines / 100;
-                if (minefield.NumberOfMines <= 10)
-                {
-                    serverState.AllMinefields.Remove(minefield.Key);
                 }
             }
 
-            // FIXME (priority 6) - always returns false.
             return false;
         }
 
@@ -178,9 +182,11 @@ namespace Nova.Server
                 fleet.Composition.Remove(removeToken.Key);
             }
 
+            // No Event: a message's Event is saved by its Type, and a bare string under no
+            // Type made Message.ToXml report an error when the intel was written.
             Message message = new Message();
             message.Audience = fleet.Owner;
-            message.Event = "Minefield";
+            message.Type = "Minefield";
             message.Text = "Fleet " + fleet.Name
                + " has hit a Minefield." + "\n\n";
 
@@ -198,8 +204,9 @@ namespace Nova.Server
             {
                 message.Text += "All of your ships were destroyed.\n";
                 message.Text += "You lost this fleet.";
-                serverState.AllEmpires[fleet.Owner].OwnedFleets.Remove(fleet.Key);
-                serverState.AllEmpires[fleet.Owner].FleetReports.Remove(fleet.Key);
+
+                // The empty fleet is removed by ServerData.CleanupFleets once all fleets have
+                // moved. Removing it here, mid-way through the fleets, broke that loop.
             }
 
             serverState.AllMessages.Add(message);

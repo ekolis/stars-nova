@@ -130,6 +130,7 @@ namespace Nova.Common
                             break;
 
                         case "minefield":
+                        case "minefiled": // as Minefield.ToXml used to spell it
                             Minefield minefield = new Minefield(xmlnode);
                             AllMinefields.Add(minefield.Key, minefield);
                             break;

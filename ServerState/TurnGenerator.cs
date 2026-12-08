@@ -112,6 +112,10 @@ namespace Nova.Server
             // ToDo: ScrapFleetStep / foreach ITurnStep for waypoint 0. Own TurnStep-List for Waypoint 0?
             new ScrapFleetStep().Process(serverState);
 
+            // Only a fleet that ends the year where it started lays mines.
+            MineLayingStep mineLaying = new MineLayingStep();
+            mineLaying.NoteStartPositions(serverState);
+
             foreach (Fleet fleet in serverState.IterateAllFleets())
             {
                 ProcessFleet(fleet); // ToDo: don't scrap fleets here at waypoint 1
@@ -130,6 +134,10 @@ namespace Nova.Server
             battleEngine.Run();
 
             serverState.CleanupFleets();
+
+            // As in Stars!, mines are laid once battles are over, and then every minefield decays.
+            mineLaying.Process(serverState);
+            new MinefieldDecayStep().Process(serverState);
 
             victoryCheck.Victor();
 
@@ -457,20 +465,21 @@ namespace Nova.Server
                     // Waypoint 1 Tasks
                     // -------------------------
 
-                    if (waypointZero.Task.IsValid(fleet, target, sender, reciever))
+                    bool taskValid = waypointZero.Task.IsValid(fleet, target, sender, reciever);
+                    if (taskValid)
                     {
                         waypointZero.Task.Perform(fleet, target, sender, reciever); // ToDo: scrapping fleet may be performed as waypoint 1 task here which is not correct.
                     }
                     
                     serverState.AllMessages.AddRange(waypointZero.Task.Messages);
                     
-                    // Task is done, clear it.
-                    waypointZero.Task = new NoTask();
-
-                    /*if (thisWaypoint.Task != WaypointTask.LayMines)
+                    // Task is done, clear it. Lay Mines is a standing order instead: it stays
+                    // with the waypoint, and MineLayingStep lays mines each year the fleet
+                    // spends there without moving.
+                    if (!(taskValid && waypointZero.Task is LayMinesTask))
                     {
-                        thisWaypoint.Task =  WaypointTask.None;
-                    }*/
+                        waypointZero.Task = new NoTask();
+                    }
                 }
 
                 currentPosition = fleet.Waypoints[0];

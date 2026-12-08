@@ -456,18 +456,56 @@ namespace Nova.Common.Components
         }
         
         /// <summary>
-        /// Get total mine laying capacity for this ship.
+        /// Get total mine laying capacity for this ship: mines of every kind laid in a year.
         /// </summary>
-        /// <remarks>
-        /// TODO (priority 6) Client code must handle heavy and speed trap mines too.
-        /// </remarks>
         public int MineCount
         {
             get
             {
-                Update();
-                return StandardMines.LayerRate;
+                int mines = 0;
+                foreach (MineType kind in Enum.GetValues(typeof(MineType)))
+                {
+                    mines += MinesLaidPerYear(kind);
+                }
+                return mines;
             }
+        }
+
+        /// <summary>
+        /// The mine layers of one kind fitted to this design, added together.
+        /// </summary>
+        public MineLayer MineLayerFor(MineType kind)
+        {
+            switch (kind)
+            {
+                case MineType.Heavy:
+                    return HeavyMines;
+                case MineType.SpeedTrap:
+                    return SpeedBumbMines;
+                default:
+                    return StandardMines;
+            }
+        }
+
+        /// <summary>
+        /// How many mines of one kind this ship lays in a year: its layers' rate, times the
+        /// hull's mine-laying efficiency (the mine-layer hulls lay twice as many).
+        /// </summary>
+        public int MinesLaidPerYear(MineType kind)
+        {
+            Update();
+
+            double efficiency = 1.0;
+            if (Summary != null && Summary.Properties.ContainsKey("Mine Layer Efficiency"))
+            {
+                DoubleProperty hullEfficiency = Summary.Properties["Mine Layer Efficiency"] as DoubleProperty;
+                if (hullEfficiency != null && hullEfficiency.Value > 0)
+                {
+                    efficiency = hullEfficiency.Value;
+                }
+            }
+
+            return (int)(MineLayerFor(kind).LayerRate * efficiency);
         }
         
         /// <summary>

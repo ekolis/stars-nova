@@ -262,7 +262,7 @@ namespace Nova.Common
         }
 
         /// <summary>
-        /// Return the the number of mines this fleet can lay.
+        /// Return the the number of mines this fleet can lay in a year, of every kind.
         /// </summary>
         public int NumberOfMines
         {
@@ -277,6 +277,22 @@ namespace Nova.Common
 
                 return mineCount;
             }
+        }
+
+        /// <summary>
+        /// The number of mines of one kind this fleet lays in a year: each ship's rate times
+        /// the number of those ships.
+        /// </summary>
+        public int MinesLaidPerYear(MineType kind)
+        {
+            int mineCount = 0;
+
+            foreach (ShipToken token in tokens.Values)
+            {
+                mineCount += token.Design.MinesLaidPerYear(kind) * token.Quantity;
+            }
+
+            return mineCount;
         }
         
         /// <summary>
