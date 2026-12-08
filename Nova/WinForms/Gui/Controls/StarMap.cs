@@ -874,6 +874,7 @@ namespace Nova.WinForms.Gui
             position = DeviceToLogical(click);
 
             List<Mappable> nearObjects = FindNearObjects(position);
+            nearObjects.AddRange(FindNearMinefields(position));
             if (nearObjects.Count == 0)
             {
                 return;
@@ -912,6 +913,7 @@ namespace Nova.WinForms.Gui
             position = DeviceToLogical(click);
 
             List<Mappable> nearObjects = FindNearObjects(position);
+            nearObjects.AddRange(FindNearMinefields(position));
             if (nearObjects.Count == 0)
             {
                 return;
@@ -920,8 +922,16 @@ namespace Nova.WinForms.Gui
             selectItemMenu.Items.Clear();
             bool needSep = false;
             bool doneSep = false;
+            bool doneMinefieldSep = false;
             foreach (Item sortableItem in nearObjects)
             {
+                // Minefields come last, below a line of their own.
+                if (sortableItem is Minefield && !doneMinefieldSep && selectItemMenu.Items.Count > 0)
+                {
+                    selectItemMenu.Items.Add(new ToolStripSeparator());
+                    doneMinefieldSep = true;
+                }
+
                 ToolStripItem menuItem = selectItemMenu.Items.Add(sortableItem.Name);
                 menuItem.Click += ContextSelect;
                 menuItem.Tag = sortableItem;
@@ -1004,6 +1014,28 @@ namespace Nova.WinForms.Gui
 
             nearObjects.Sort(ItemSorter);
             return nearObjects;
+        }
+
+        /// <Summary>
+        /// The minefields on the map whose centre is near a position, for selecting. They
+        /// go after the planets and fleets there, so a click on a mine layer sitting at its
+        /// field's centre picks the fleet first, and clicking again picks the field. They
+        /// aren't in FindNearObjects, so a waypoint never targets one.
+        /// </Summary>
+        /// <param name="position">Starting Point for the search.</param>
+        private List<Mappable> FindNearMinefields(NovaPoint position)
+        {
+            List<Mappable> near = new List<Mappable>();
+            foreach (Minefield minefield in this.visibleMinefields.Values)
+            {
+                if (PointUtilities.IsNear(minefield.Position, position))
+                {
+                    near.Add(minefield);
+                }
+            }
+
+            near.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.Ordinal));
+            return near;
         }
 
         private static int ItemSorter(Item x, Item y)

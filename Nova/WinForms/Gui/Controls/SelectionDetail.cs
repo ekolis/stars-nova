@@ -115,6 +115,13 @@ namespace Nova.WinForms.Gui
                 return;
             }
 
+            // A minefield has only a summary: keep the planet or fleet on show. (Anything that
+            // isn't a fleet is looked up below as one of our planets, which a minefield isn't.)
+            if (item is Minefield)
+            {
+                return;
+            }
+
             // To avoid confusion when another race's fleet or planet is selected
             // grey out (disable) the Detail panel.
             if (item.Owner == empireState.Id)

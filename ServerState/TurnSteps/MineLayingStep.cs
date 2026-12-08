@@ -171,15 +171,7 @@ namespace Nova.Server.TurnSteps
 
         private static string KindName(MineType kind)
         {
-            switch (kind)
-            {
-                case MineType.Heavy:
-                    return "heavy";
-                case MineType.SpeedTrap:
-                    return "speed trap";
-                default:
-                    return "standard";
-            }
+            return Minefield.KindName(kind);
         }
 
         private static string Number(int value)

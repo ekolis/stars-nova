@@ -144,9 +144,36 @@ namespace Nova.Common
         /// <param name="planetsInside">How many planets lie inside the field.</param>
         public void Decay(int planetsInside)
         {
+            NumberOfMines = Math.Max(0, NumberOfMines - MinesLostPerYear(planetsInside));
+        }
+
+        /// <summary>
+        /// How many mines the field will lose in a year's decay (see Decay). The minefield
+        /// summary shows it.
+        /// </summary>
+        /// <param name="planetsInside">How many planets lie inside the field.</param>
+        public int MinesLostPerYear(int planetsInside)
+        {
             double rate = Math.Min(MaxDecayRate, BaseDecayRate + (PlanetDecayRate * planetsInside));
             int lost = Math.Max(MinimumDecay, (int)Math.Floor((NumberOfMines * rate) + 0.5));
-            NumberOfMines = Math.Max(0, NumberOfMines - lost);
+            return Math.Min(Math.Max(0, NumberOfMines), lost);
+        }
+
+        /// <summary>
+        /// The kind of mine, as messages and the minefield summary name it: "standard",
+        /// "heavy" or "speed trap".
+        /// </summary>
+        public static string KindName(MineType kind)
+        {
+            switch (kind)
+            {
+                case MineType.Heavy:
+                    return "heavy";
+                case MineType.SpeedTrap:
+                    return "speed trap";
+                default:
+                    return "standard";
+            }
         }
 
         /// <summary>

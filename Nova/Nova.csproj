@@ -283,6 +283,9 @@
     <Compile Include="WinForms\Gui\Controls\SelectionDetail.Designer.cs">
       <DependentUpon>SelectionDetail.cs</DependentUpon>
     </Compile>
+    <Compile Include="WinForms\Gui\Controls\MinefieldSummary.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="WinForms\Gui\Controls\SelectionSummary.cs">
       <SubType>UserControl</SubType>
     </Compile>
