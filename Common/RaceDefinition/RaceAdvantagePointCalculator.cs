@@ -59,12 +59,8 @@ namespace Nova.Common.RaceDefinition
 
         double planetValueCalc(Race race, int[] testPlanetHab)
         {
-            Star star = new Star();
-            star.Gravity = testPlanetHab[0];
-            star.Radiation = testPlanetHab[1];
-            star.Temperature = testPlanetHab[2];
-
-            return race.HabValue(star) * 100.0;
+            // Same whole-number habitability the game uses, so race points and gameplay agree.
+            return race.HabitabilityPercent(testPlanetHab);
         }
 
         private int habPoints(Race race)

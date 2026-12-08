@@ -233,7 +233,7 @@ namespace Nova.Tests.UnitTests
         }
 
         [Test]
-        public void HabitalValue_n90()
+        public void HabitalValue_TTDoesNotIncreaseMalus()
         {
             star.Radiation = 1;
             star.Gravity = 1;
@@ -246,7 +246,10 @@ namespace Nova.Tests.UnitTests
             race.GravityTolerance.MaximumValue = 70;
             race.GravityTolerance.MinimumValue = 60;
             habitalValue = race.HabValue(star);
-            Assert.AreEqual(-0.90, habitalValue);
+
+            // TT (Total Terraforming) must NOT increase the out-of-range penalty: the
+            // original binary caps each axis at 15, so the maximum negative value is -45%.
+            Assert.AreEqual(-0.45, habitalValue);
         }
 
         [Test]
