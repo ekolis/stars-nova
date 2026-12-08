@@ -359,6 +359,37 @@ namespace Nova.Tests.UnitTests
             Assert.AreEqual(70, field.NumberOfMines);
         }
 
+        /// <summary>
+        /// Matthew's game: a mine layer designed during play, from the real components. The
+        /// design reaches the server through the orders file, which names each part but carries
+        /// none of its properties, and the console builds ships from the copy it holds. That
+        /// copy used to stay a bare hull until the game was reloaded, so every Frigate "had no
+        /// mine laying pod" and its Lay Mines order was cancelled each turn. (DesignCommand now
+        /// links the parts: f821b76.)
+        /// </summary>
+        [Test]
+        public void AMineLayerDesignedDuringPlayLaysMines()
+        {
+            AddStar("Far Away", new NovaPoint(900, 900));
+            ShipDesign clients = DesignAFrigateMineLayer();
+            Assert.AreEqual(240, clients.MinesLaidPerYear(MineType.Standard), "the client's copy: three Mine Dispenser 80s");
+
+            // What ParseCommands does with the design order read from the orders file.
+            ICommand order = ThroughTheOrdersFile(new DesignCommand(CommandMode.Add, clients));
+            Assert.IsTrue(order.IsValid(empire), "the server accepts the design");
+            order.ApplyToState(empire);
+
+            // What Manufacture does: ships are built from the server's copy.
+            Fleet fleet = MakeFleet(empire, 14, empire.Designs[clients.Key], 1, Here, new NoTask());
+            WaypointEdit.SetTask(new Stack<ICommand>(), empire, fleet, 0, "Lay Mines");
+
+            new SimpleTurnGenerator(server).Generate();
+
+            Assert.IsInstanceOf<LayMinesTask>(fleet.Waypoints[0].Task, "the order stands, not cancelled");
+            Minefield field = server.AllMinefields.Values.Single();
+            Assert.AreEqual(230, field.NumberOfMines, "240 laid, then 10 decayed");
+        }
+
         // ---------------------------------------------------------------------
         // Hitting mines
         // ---------------------------------------------------------------------
@@ -552,6 +583,61 @@ namespace Nova.Tests.UnitTests
             fleet.Waypoints.Add(new Waypoint { Position = new NovaPoint(at), Destination = "Here", Task = task });
             owner.AddOrUpdateFleet(fleet);
             return fleet;
+        }
+
+        /// <summary>
+        /// Matthew's "Frigate Mine Layer", as the ship designer makes it from components.xml:
+        /// a Frigate with a fuel scoop, two Tritanium, three Mine Dispenser 80s and two Ferret
+        /// Scanners.
+        /// </summary>
+        private static ShipDesign DesignAFrigateMineLayer()
+        {
+            AllComponents allComponents = new AllComponents();
+            Component frigate = allComponents.Fetch("Frigate");
+            Assert.IsNotNull(frigate, "components.xml has the Frigate");
+
+            foreach (HullModule module in ((Hull)frigate.Properties["Hull"]).Modules)
+            {
+                string part = null;
+                switch (module.ComponentType)
+                {
+                    case "Engine":
+                        part = "Trans-Galactic Fuel Scoop";
+                        break;
+                    case "Shield or Armor":
+                        part = "Tritanium";
+                        break;
+                    case "General Purpose":
+                        part = "Mine Dispenser 80";
+                        break;
+                    case "Scanner":
+                        part = "Ferret Scanner";
+                        break;
+                }
+
+                module.AllocatedComponent = allComponents.Fetch(part);
+                Assert.IsNotNull(module.AllocatedComponent, "components.xml has the " + part);
+                module.ComponentCount = module.ComponentMaximum;
+            }
+
+            ShipDesign design = new ShipDesign(0x10000000B);
+            design.Name = "Frigate Mine Layer";
+            design.Owner = Me;
+            design.Type = ItemType.Ship;
+            design.Blueprint = frigate;
+            design.Icon = AllShipIcons.Data.GetIconBySource("Frigate0000.png");
+            design.Update();
+            return design;
+        }
+
+        /// <summary>
+        /// An order written to XML, as the client's orders file holds it, and read back.
+        /// </summary>
+        private static ICommand ThroughTheOrdersFile(ICommand command)
+        {
+            XmlDocument xmldoc = new XmlDocument();
+            xmldoc.AppendChild(command.ToXml(xmldoc));
+            return CommandReader.Read(xmldoc.DocumentElement);
         }
 
         /// <summary>
