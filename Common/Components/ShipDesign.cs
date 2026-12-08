@@ -666,9 +666,11 @@ namespace Nova.Common.Components
             {
                 if (module.AllocatedComponent != null)
                 {
-                    // Sumarise the mass & cost
-                    Summary.Mass += module.AllocatedComponent.Mass;
-                    Summary.Cost += module.AllocatedComponent.Cost;
+                    // Summarise the mass & cost of every part in the slot. This used to count
+                    // each slot's part once, so three Mine Dispensers cost and weighed as one,
+                    // while the ship designer's own totals counted them all.
+                    Summary.Mass += module.AllocatedComponent.Mass * module.ComponentCount;
+                    Summary.Cost += module.AllocatedComponent.Cost * module.ComponentCount;
                     // Summarise the properties
                     foreach (string key in module.AllocatedComponent.Properties.Keys)
                     {
