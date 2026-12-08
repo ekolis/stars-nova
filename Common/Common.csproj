@@ -158,6 +158,9 @@
     <Compile Include="Commands\DesignCommand.cs" />
     <Compile Include="Commands\ICommand.cs" />
     <Compile Include="Commands\RenameFleetCommand.cs" />
+    <Compile Include="Commands\SplitMergeCommand.cs" />
+    <Compile Include="Commands\CommandReader.cs" />
+    <Compile Include="Commands\CommandStack.cs" />
     <Compile Include="Commands\ResearchCommand.cs" />
     <Compile Include="Commands\WaypointCommand.cs" />
     <Compile Include="Converters\HullModuleConverter.cs" />

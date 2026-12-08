@@ -249,17 +249,7 @@ namespace Nova.Common.Waypoints
                     return false;
                 }
 
-                if (HasCompositions)
-                {
-                    // Move just the ships chosen in the dialog, either way.
-                    ReassignShips(fleet, otherFleet);
-                }
-                else
-                {
-                    // A merge order saved before compositions were: everything into fleet.
-                    MergeFleets(fleet, otherFleet);
-                }
-
+                Reassign(fleet, otherFleet);
                 return true;
             }
 
@@ -272,6 +262,28 @@ namespace Nova.Common.Waypoints
             sender.TemporaryFleets.Add(newFleet);
 
             return true;
+        }
+
+
+        /// <summary>
+        /// Move the ships between two fleets as this order says: fleet and the other fleet of a
+        /// merge, or fleet and the (new, empty) fleet a split makes. Check IsValid first.
+        /// </summary>
+        /// <remarks>
+        /// Used by <see cref="Nova.Common.Commands.SplitMergeCommand"/>, which splits and merges
+        /// at once when orders are read, and by Perform for old waypoint-task orders.
+        /// </remarks>
+        public void Reassign(Fleet fleet, Fleet otherFleet)
+        {
+            if (HasCompositions)
+            {
+                ReassignShips(fleet, otherFleet);
+            }
+            else if (OtherFleetKey != 0)
+            {
+                // A merge order saved before compositions were: everything into fleet.
+                MergeFleets(fleet, otherFleet);
+            }
         }
 
 

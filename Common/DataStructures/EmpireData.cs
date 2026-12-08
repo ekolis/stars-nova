@@ -489,7 +489,28 @@ namespace Nova.Common
         /// <returns></returns>
         public Fleet MakeNewFleet(Fleet existing)
         {
-            Fleet newFleet = new Fleet(GetNextFleetKey());
+            return MakeNewFleet(existing, GetNextFleetKey());
+        }
+
+
+        /// <summary>
+        /// Creates a brand new Fleet with a given key at the position of an already existing one.
+        /// </summary>
+        /// <remarks>
+        /// Used when the key was chosen elsewhere: a split ordered in the client names its new
+        /// fleet, so that the server makes the same fleet and later orders can refer to it.
+        /// The fleet counter moves past the key so it is not handed out again.
+        /// </remarks>
+        /// <param name="existing">Fleet from which to take a position.</param>
+        /// <param name="newKey">Key for the new fleet; must belong to this empire.</param>
+        public Fleet MakeNewFleet(Fleet existing, long newKey)
+        {
+            if (newKey.Id() > fleetCounter)
+            {
+                fleetCounter = newKey.Id();
+            }
+
+            Fleet newFleet = new Fleet(newKey);
 
             newFleet.Type = ItemType.Fleet;
 

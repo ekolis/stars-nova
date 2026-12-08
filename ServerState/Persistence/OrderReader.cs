@@ -113,32 +113,16 @@ namespace Nova.Server
                         // stack for the turn pops the oldest commands first, thus applying them in the correct order.                    
                         while (subnode != null)
                         {
-                            switch (subnode.Attributes["Type"].Value.ToString().ToLower())
+                            ICommand command = CommandReader.Read(subnode);
+                            if (command != null)
                             {
-                                case "research":
-                                    commands.Push(new ResearchCommand(subnode));
-                                    break;
-
-                                case "waypoint":
-                                    commands.Push(new WaypointCommand(subnode));
-                                    break;
-
-                                case "design":
-                                    commands.Push(new DesignCommand(subnode));
-                                    break;
-
-                                case "production":
-                                    commands.Push(new ProductionCommand(subnode));
-                                    break;
-                                    
-                                case "renamefleet":
-                                    commands.Push(new RenameFleetCommand(subnode));
-                                    break;
-            
-                                default:
-                                    Report.Error("The command \"" + subnode.Attributes["Type"].Value.ToString() + "\" was not recognised by the console.");
-                                    Report.Debug("Unrecognised Command in OrderReader.cs ReadPlayerTurn().");
-                                    break;
+                                commands.Push(command);
+                            }
+                            else
+                            {
+                                XmlAttribute type = subnode.Attributes == null ? null : subnode.Attributes["Type"];
+                                Report.Error("The command \"" + (type == null ? subnode.Name : type.Value) + "\" was not recognised by the console.");
+                                Report.Debug("Unrecognised Command in OrderReader.cs ReadPlayerTurn().");
                             }
                             subnode = subnode.NextSibling;
                         }

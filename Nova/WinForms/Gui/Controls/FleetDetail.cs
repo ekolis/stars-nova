@@ -709,77 +709,32 @@ namespace Nova.WinForms.Gui
 
                 if (splitFleet.ShowDialog() == DialogResult.OK)
                 {
-                    int index = wayPoints.SelectedIndices[0];
-                    Waypoint waypoint = new Waypoint(selectedFleet.Waypoints[index]);
-
-                    waypoint.Task = new SplitMergeTask(
+                    SplitMergeTask task = new SplitMergeTask(
                         splitFleet.SourceComposition,
                         splitFleet.OtherComposition,
                         (otherFleet == null) ? 0 : otherFleet.Key);
 
-                    WaypointCommand command = new WaypointCommand(CommandMode.Add, selectedFleet.Key, index);
-                    command.Waypoint = waypoint;
+                    // A split names its new fleet now, so the server makes the same one and
+                    // any orders given to it this turn reach it.
+                    long newFleetKey = (otherFleet == null) ? empireState.GetNextFleetKey() : 0;
+                    SplitMergeCommand command = new SplitMergeCommand(selectedFleet.Key, task, newFleetKey);
 
                     if (command.IsValid(empireState))
                     {
                         commands.Push(command);
 
+                        // Splits and merges happen at once. The server does the same again when
+                        // it reads the orders, before any fleet moves. (They used to be waypoint
+                        // tasks, added to the end of the fleet's route.)
                         command.ApplyToState(empireState);
-                        // Also perform it here, to update client state for manual split/merge.
-                        if (command.Waypoint.Task.IsValid(selectedFleet, otherFleet, empireState, empireState))
-                        {
-                            command.Waypoint.Task.Perform(selectedFleet, otherFleet, empireState, empireState);
-
-                            // Now clean and remove empty fleets and update remaining ones
-                            // This is done to update the Client State visuals only, the server
-                            // will handle this "for real".
-
-                            // Check if original fleet was wiped.
-                            if (selectedFleet.Composition.Count == 0)
-                            {
-                                empireState.RemoveFleet(selectedFleet);
-                            }
-                            else
-                            {
-                                empireState.AddOrUpdateFleet(selectedFleet);
-                            }
-
-                            // If this was a merge, update old fleet.
-                            if (otherFleet != null)
-                            {
-                                if (otherFleet.Composition.Count == 0)
-                                {
-                                    empireState.RemoveFleet(otherFleet);
-                                }
-                                else
-                                {
-                                    empireState.AddOrUpdateFleet(otherFleet);
-                                }
-                            }
-
-                            // otherFleet won't come out modified in the case
-                            // of a split, so check the fleet Limbo.
-                            foreach (Fleet newFleet in empireState.TemporaryFleets)
-                            {
-                                if (newFleet.Composition.Count == 0)
-                                {
-                                    empireState.RemoveFleet(newFleet);
-                                }
-                                else
-                                {
-                                    empireState.AddOrUpdateFleet(newFleet);
-                                }
-                            }
-                        }
                     }
 
                     // Stay on a fleet that still exists. This used to switch to otherFleet after
-                    // every merge, but a merge always empties otherFleet into selectedFleet, so the
-                    // panel ended up showing a fleet that had just been removed (and Next/Previous
-                    // then crashed looking it up). A split can also empty the original fleet.
+                    // every merge, so the panel could show a fleet that had just been removed (and
+                    // Next/Previous then crashed looking it up). Either side can end up empty.
                     if (!empireState.OwnedFleets.ContainsKey(selectedFleet.Key))
                     {
-                        selectedFleet = SurvivingFleet(otherFleet) ?? selectedFleet;
+                        selectedFleet = SurvivingFleet(otherFleet, newFleetKey) ?? selectedFleet;
                     }
                 }
 
@@ -790,24 +745,22 @@ namespace Nova.WinForms.Gui
 
         /// <summary>
         /// After a split or merge, find a fleet to show in place of one that was emptied:
-        /// the other fleet of a merge if it is still owned, else the newest fleet a split made.
+        /// the other fleet of a merge, or the new fleet of a split, if it is still owned.
         /// </summary>
         /// <param name="otherFleet">The other fleet of a merge (null for a split).</param>
+        /// <param name="newFleetKey">The new fleet's key for a split (0 for a merge).</param>
         /// <returns>A fleet that is still owned, or null if there is none.</returns>
-        private Fleet SurvivingFleet(Fleet otherFleet)
+        private Fleet SurvivingFleet(Fleet otherFleet, long newFleetKey)
         {
             if (otherFleet != null && empireState.OwnedFleets.ContainsKey(otherFleet.Key))
             {
                 return otherFleet;
             }
 
-            for (int i = empireState.TemporaryFleets.Count - 1; i >= 0; i--)
+            Fleet newFleet;
+            if (newFleetKey != 0 && empireState.OwnedFleets.TryGetValue(newFleetKey, out newFleet))
             {
-                Fleet newFleet = empireState.TemporaryFleets[i];
-                if (empireState.OwnedFleets.ContainsKey(newFleet.Key))
-                {
-                    return newFleet;
-                }
+                return newFleet;
             }
 
             return null;

@@ -128,6 +128,7 @@
     <Compile Include="UnitTests\GravityToleranceTest.cs" />
     <Compile Include="UnitTests\FleetListTest.cs" />
     <Compile Include="UnitTests\SplitMergeTaskTest.cs" />
+    <Compile Include="UnitTests\SplitMergeCommandTest.cs" />
     <Compile Include="IntegrationTests\BattleReportTests.cs" />
     <Compile Include="UnitTests\BombingTest.cs" />
     <Compile Include="IntegrationTests\IntelTests.cs" />

@@ -541,6 +541,10 @@ namespace Nova.Server
                     {
                         empire.AddOrUpdateFleet(newFleet);
                     }
+
+                    // Once out, they are ordinary fleets. Left in the list, a fleet later
+                    // destroyed or merged away came back at every cleanup.
+                    empire.TemporaryFleets.Clear();
                 }
             }
         }
