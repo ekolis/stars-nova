@@ -158,7 +158,10 @@ namespace Nova.Server
                             textNode = xmlnode.FirstChild;
                             while (textNode != null)
                             {
-                                AllMinefields.Add(int.Parse(textNode.Attributes["Key"].Value, System.Globalization.NumberStyles.HexNumber), new Minefield(textNode));
+                                // A field's key carries its owner above bit 32, too big for an
+                                // int, so take the key the field loads with.
+                                Minefield minefield = new Minefield(textNode);
+                                AllMinefields.Add(minefield.Key, minefield);
                                 textNode = textNode.NextSibling;
                             }
                             break;
@@ -541,6 +544,10 @@ namespace Nova.Server
                     {
                         empire.AddOrUpdateFleet(newFleet);
                     }
+
+                    // Once out, they are ordinary fleets. Left in the list, a fleet later
+                    // destroyed or merged away came back at every cleanup.
+                    empire.TemporaryFleets.Clear();
                 }
             }
         }

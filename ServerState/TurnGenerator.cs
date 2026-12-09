@@ -112,11 +112,20 @@ namespace Nova.Server
             // ToDo: ScrapFleetStep / foreach ITurnStep for waypoint 0. Own TurnStep-List for Waypoint 0?
             new ScrapFleetStep().Process(serverState);
 
+            // Only a fleet that ends the year where it started lays mines, or mines remotely.
+            MineLayingStep mineLaying = new MineLayingStep();
+            mineLaying.NoteStartPositions(serverState);
+            RemoteMiningStep remoteMining = new RemoteMiningStep();
+            remoteMining.NoteStartPositions(serverState);
+
             foreach (Fleet fleet in serverState.IterateAllFleets())
             {
                 ProcessFleet(fleet); // ToDo: don't scrap fleets here at waypoint 1
             }
             serverState.CleanupFleets();
+
+            // Inner Strength colonists breed aboard their fleets, once fleets have moved (as in Stars!).
+            new FreighterGrowthStep().Process(serverState);
 
             // remove battle from old turns
             foreach (EmpireData empire in serverState.AllEmpires.Values)
@@ -127,6 +136,12 @@ namespace Nova.Server
             battleEngine.Run();
 
             serverState.CleanupFleets();
+
+            // As in Stars!, remote mining comes once battles are over, then mines are laid,
+            // and then every minefield decays.
+            remoteMining.Process(serverState);
+            mineLaying.Process(serverState);
+            new MinefieldDecayStep().Process(serverState);
 
             victoryCheck.Victor();
 
@@ -175,7 +190,17 @@ namespace Nova.Server
                     {
                         ICommand command = serverState.AllCommands[empire.Id].Pop();
                         
-                        if (command.IsValid(empire))
+                        // A cargo transfer at a planet the empire doesn't own (one it is
+                        // remote mining) goes by the planet itself: the empire has only
+                        // its report of it, which may say more than is there now.
+                        CargoTransferCommand transfer = command as CargoTransferCommand;
+                        if (transfer != null && transfer.IsAtPlanetNotOwned(empire))
+                        {
+                            Star planet;
+                            serverState.AllStars.TryGetValue(transfer.StarName, out planet);
+                            transfer.ApplyAt(empire, planet);
+                        }
+                        else if (command.IsValid(empire))
                         {
                             command.ApplyToState(empire);
                         }
@@ -317,6 +342,12 @@ namespace Nova.Server
             {
                 fleet.FuelAvailable = fleet.TotalFuelCapacity;
             }
+            else
+            {
+                // As in Stars!, fuel transports and anti-matter generators make fuel for
+                // their own fleet each year (200 mg a transport, 50 mg a generator).
+                fleet.GenerateFuel();
+            }
 
             // repair, TODO (priority 3) skip if fleet has no damage, if that is more efficient 
 
@@ -392,6 +423,7 @@ namespace Nova.Server
 
             Waypoint currentPosition = new Waypoint();
             double availableTime = 1.0;
+            bool stoppedByMines = false;
 
             while (fleet.Waypoints.Count > 0) 
             {
@@ -402,6 +434,11 @@ namespace Nova.Server
                 // -------------------
                 // Move
                 // -------------------
+
+                // Where this leg starts, and its ordered warp, for the minefield check.
+                // (Fleet.Move sets the warp to 0 when the fleet gets there.)
+                NovaPoint legStart = new NovaPoint(fleet.Position);
+                int legWarp = waypointZero.WarpFactor;
 
                 // Check for Cheap Engines failing to start
                 if (waypointZero.WarpFactor > 6 && race.Traits.Contains("CE") && rand.Next(10) == 1)
@@ -420,11 +457,20 @@ namespace Nova.Server
                      fleetMoveResult = fleet.Move(ref availableTime, race);
                 }
 
-                bool destroyed = checkForMinefields.Check(fleet);
+                MinefieldOutcome mines = checkForMinefields.Check(
+                    fleet, legStart, legWarp, fleetMoveResult == Fleet.TravelStatus.Arrived);
 
-                if (destroyed == true)
+                if (mines == MinefieldOutcome.Destroyed)
                 {
                     return true;
+                }
+
+                if (mines == MinefieldOutcome.Stopped)
+                {
+                    // A mine stopped the fleet where it went off, for the rest of the year.
+                    // That is short of the waypoint unless it went off right there.
+                    stoppedByMines = true;
+                    fleetMoveResult = fleet.GetTravelStatus();
                 }
 
                 if (fleetMoveResult == Fleet.TravelStatus.InTransit)
@@ -454,24 +500,30 @@ namespace Nova.Server
                     // Waypoint 1 Tasks
                     // -------------------------
 
-                    if (waypointZero.Task.IsValid(fleet, target, sender, reciever))
+                    bool taskValid = waypointZero.Task.IsValid(fleet, target, sender, reciever);
+                    if (taskValid)
                     {
                         waypointZero.Task.Perform(fleet, target, sender, reciever); // ToDo: scrapping fleet may be performed as waypoint 1 task here which is not correct.
                     }
                     
                     serverState.AllMessages.AddRange(waypointZero.Task.Messages);
                     
-                    // Task is done, clear it.
-                    waypointZero.Task = new NoTask();
-
-                    /*if (thisWaypoint.Task != WaypointTask.LayMines)
+                    // Task is done, clear it. Lay Mines and Remote Mining are standing orders
+                    // instead: they stay with the waypoint, and MineLayingStep lays mines (or
+                    // RemoteMiningStep mines) each year the fleet spends there without moving.
+                    if (!(taskValid && (waypointZero.Task is LayMinesTask || waypointZero.Task is RemoteMiningTask)))
                     {
-                        thisWaypoint.Task =  WaypointTask.None;
-                    }*/
+                        waypointZero.Task = new NoTask();
+                    }
                 }
 
                 currentPosition = fleet.Waypoints[0];
                 fleet.Waypoints.RemoveAt(0);
+
+                if (stoppedByMines)
+                {
+                    break;
+                }
             }
 
             fleet.Waypoints.Insert(0, currentPosition);

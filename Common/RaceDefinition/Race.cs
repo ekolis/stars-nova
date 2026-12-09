@@ -118,84 +118,102 @@ namespace Nova.Common
         /// Calculate this race's Habitability for a given star.
         /// </summary>
         /// <param name="star">The star for which the Habitability is being determined.</param>
-        /// <returns>The normalized habitability of the star (-1 to +1).</returns>
+        /// <returns>The normalized habitability of the star, in the range -0.45 to +1.0.</returns>
         /// <remarks>
-        /// This algorithm is taken from the Stars! Technical FAQ:
-        /// http://www.starsfaq.com/advfaq/contents.htm
-        ///
-        /// Return the hab value of this star for the specified race (in the range
-        /// -1 to +1 where 1 = 100%). Note that the star environment values are
-        /// percentages of the total range.
-        ///
-        /// The full equation (from the Stars! Technical FAQ) is: 
-        ///
-        /// Hab% = SQRT[(1-g)^2+(1-t)^2+(1-r)^2]*(1-x)*(1-y)*(1-z)/SQRT[3] 
-        ///
-        /// Where g, t,and r (stand for gravity, temperature, and radiation)are given
-        /// by Clicks_from_center/Total_clicks_from_center_to_edge and where x,y, and z
-        /// are:
-        ///
-        /// x=g-1/2 for g>1/2
-        /// x=0 for g less than 1/2 
-        /// y=t-1/2 for t>1/2
-        /// y=0 for t less than 1/2 
-        /// z=r-1/2 for r>1/2
-        /// z=0 for r less than 1/2.
+        /// A thin wrapper over HabitabilityPercent, the whole-number calculation Stars! itself
+        /// uses, so that growth, capacity and race advantage points all agree with each other
+        /// and with the original game.
         /// </remarks>
         public double HabValue(Star star)
         {
-            double r = NormalizeHabitalityDistance(RadiationTolerance, star.Radiation);
-            double g = NormalizeHabitalityDistance(GravityTolerance, star.Gravity);
-            double t = NormalizeHabitalityDistance(TemperatureTolerance, star.Temperature);
+            int[] env = new int[3];
+            env[0] = star.Gravity;
+            env[1] = star.Temperature;
+            env[2] = star.Radiation;
 
-            if (r > 1 || g > 1 || t > 1)
+            return HabitabilityPercent(env) / 100.0;
+        }
+
+        /// <summary>
+        /// Habitability of a planet for this race as a whole percentage, from -45 to 100.
+        /// </summary>
+        /// <param name="env">The planet's environment in internal bar clicks (0..100),
+        /// indexed [gravity, temperature, radiation].</param>
+        /// <returns>
+        /// 100 for an ideal planet. Negative when any axis lies outside the race's range:
+        /// minus the clicks outside, counting at most 15 per axis.
+        /// </returns>
+        /// <remarks>
+        /// Each habitable axis scores 0..100 by how near the planet sits to the race's ideal,
+        /// measured against the half of the range the planet is in (an immune axis scores 100).
+        /// The result is the root-mean-square of the three scores, cut down further for every
+        /// axis that lies more than halfway from the ideal to the edge.
+        ///
+        /// The arithmetic is whole numbers with truncating division on purpose. The same
+        /// routine drives race advantage points, and the standard races only reach their
+        /// published totals when it rounds the way the original game does (see
+        /// RaceAdvantagePointCalculatorTest). Its results were checked against the original
+        /// game's routine; the code is Nova's own.
+        /// </remarks>
+        public int HabitabilityPercent(int[] env)
+        {
+            const int MaxRedPenaltyPerAxis = 15;
+
+            int sumOfSquares = 0;   // each habitable axis adds score * score
+            int redPenalty = 0;     // clicks outside the range, capped per axis
+            int edgeFactor = 10000; // in 1/10000ths; shrinks for axes past halfway to the edge
+
+            for (int axis = 0; axis < 3; axis++)
             {
-                // currently not habitable
-                int result = 0;
-                int maxMalus = GetMaxMalus();
-                if (r > 1)
+                if (IsImmune(axis))
                 {
-                    result -= GetMalusForEnvironment(RadiationTolerance, star.Radiation, maxMalus);
+                    sumOfSquares += 100 * 100;
+                    continue;
                 }
-                if (g > 1)
+
+                int value = env[axis];
+                int low = LowerHab(axis);
+                int high = UpperHab(axis);
+
+                if (value < low || value > high)
                 {
-                    result -= GetMalusForEnvironment(GravityTolerance, star.Gravity, maxMalus);
+                    int clicksOutside = value < low ? low - value : value - high;
+                    redPenalty += Math.Min(clicksOutside, MaxRedPenaltyPerAxis);
+                    continue;
                 }
-                if (t > 1)
+
+                // Distance from the ideal, as a share of the ideal-to-edge distance on the
+                // side of the range the planet is on.
+                int centre = CenterHab(axis);
+                int offset = Math.Abs(value - centre);
+                int reach = value < centre ? centre - low : high - centre;
+
+                int score = reach == 0 ? 0 : 100 - (offset * 100 / reach);
+                sumOfSquares += score * score;
+
+                // Past the halfway mark, scale the final result down in proportion.
+                int pastHalfway = (2 * offset) - reach;
+                if (pastHalfway > 0 && reach > 0)
                 {
-                    result -= GetMalusForEnvironment(TemperatureTolerance, star.Temperature, maxMalus);
+                    edgeFactor = edgeFactor * ((2 * reach) - pastHalfway) / (2 * reach);
                 }
-                return result / 100.0;
             }
 
-            double x = 0;
-            double y = 0;
-            double z = 0;
-
-            if (g > 0.5)
+            if (redPenalty > 0)
             {
-                x = g - 0.5;
-            }
-            if (t > 0.5)
-            {
-                y = t - 0.5;
-            }
-            if (r > 0.5)
-            {
-                z = r - 0.5;
+                return -redPenalty;
             }
 
-            double h = Math.Sqrt(
-                            ((1 - g) * (1 - g)) + ((1 - t) * (1 - t)) + ((1 - r) * (1 - r))) * (1 - x) * (1 - y) * (1 - z)
-                                 / Math.Sqrt(3.0);
-            return h;
+            // Root-mean-square of the three scores, lifted by 0.9 before truncating.
+            int rms = (int)(Math.Sqrt(sumOfSquares / 3.0) + 0.9);
+            return rms * edgeFactor / 10000;
         }
 
         /// <summary>
         /// Calculate this race's Habitability for a given star report.
         /// </summary>
         /// <param name="report">The star report for which the Habitability is being determined.</param>
-        /// <returns>The normalized habitability of the star (-1 to +1).</returns>
+        /// <returns>The normalized habitability of the star, in the range -0.45 to +1.0.</returns>
         public double HabitalValue(StarIntel report)
         {
             Star star = new Star();
@@ -220,53 +238,6 @@ namespace Nova.Common
             return advantagePoints;
         }
 
-        private int GetMaxMalus()
-        {
-            int maxMalus = 15;
-            if (HasTrait("TT"))
-            {
-                maxMalus = 30;
-            }
-            return maxMalus;
-        }
-
-        private int GetMalusForEnvironment(EnvironmentTolerance tolerance, int starValue, int maxMalus)
-        {
-            if (starValue > tolerance.MaximumValue)
-            {
-                return Math.Min(maxMalus, starValue - tolerance.MaximumValue);
-            }
-            else if (starValue < tolerance.MinimumValue)
-            {
-                return Math.Min(maxMalus, tolerance.MinimumValue - starValue);
-            }
-            else
-            {
-                return 0;
-            }
-        }
-        
-        /// <summary>
-        /// Clicks_from_center / Total_clicks_from_center_to_edge .
-        /// </summary>
-        /// <param name="tol"></param>
-        /// <param name="starValue"></param>
-        /// <returns></returns>
-        private double NormalizeHabitalityDistance(EnvironmentTolerance tol, int starValue)
-        {
-            if (tol.Immune)
-            {
-                return 0.0;
-            }
-
-            int minv = tol.MinimumValue;
-            int maxv = tol.MaximumValue;
-            int span = Math.Abs(maxv - minv);
-            double totalClicksFromCenterToEdge = span / 2;
-            double centre = minv + totalClicksFromCenterToEdge;
-            double clicksFromCenter = Math.Abs(centre - starValue);
-            return clicksFromCenter / totalClicksFromCenterToEdge;
-        }
         
         /// <summary>
         /// Calculate the number of resources this race requires to construct a factory.

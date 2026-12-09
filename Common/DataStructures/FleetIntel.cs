@@ -60,7 +60,7 @@ namespace Nova.Common
         }
         
         /// <summary>
-        /// The Fleet's total mass in kTs.
+        /// The Fleet's total mass in kTs: every ship in it, as Fleet.Mass counts them.
         /// </summary>
         public int Mass
         {
@@ -69,7 +69,7 @@ namespace Nova.Common
                 int mass = 0;
                 foreach (ShipToken token in Composition.Values)
                 {
-                    mass += token.Design.Mass;
+                    mass += token.Design.Mass * token.Quantity;
                 }
                 
                 return mass;   

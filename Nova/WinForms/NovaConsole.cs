@@ -85,7 +85,7 @@ namespace Nova.WinForms.Console
             if (File.Exists(serverState.StatePathName))
             { 
                 // We have a known game in progress. Load it:
-                serverState.Restore();
+                RestoreGame(serverState.StatePathName);
                 serverState.GameInProgress = true;
                 
                 // load the game settings also
@@ -348,7 +348,7 @@ namespace Nova.WinForms.Console
             if (File.Exists(serverState.StatePathName))
             {
                 // We have a known game in progress. Load it:
-                serverState.Restore();
+                RestoreGame(serverState.StatePathName);
                 serverState.GameInProgress = true;
                 turnYearLabel.Text = serverState.TurnYear.ToString();
                 // load the game settings also
@@ -359,11 +359,6 @@ namespace Nova.WinForms.Console
                 orderReader.ReadOrders();
                 SetPlayerList();
                 Invalidate();
-                // remember which game we are playing
-                using (Config conf = new Config())
-                {
-                    conf[Global.ServerStateKey] = serverState.StatePathName;
-                }
             }
             else
             {
@@ -372,6 +367,31 @@ namespace Nova.WinForms.Console
                 serverState.GameInProgress = false;
                 this.newGameMenuItem.Enabled = true;
                 turnYearLabel.Text = "Create a new game.";
+            }
+        }
+
+        /// <summary>
+        /// Load the game saved in a state file, and remember it as the game being played.
+        /// </summary>
+        /// <param name="stateFile">The game's .sstate file.</param>
+        /// <remarks>
+        /// The game lives where its state file is, whatever the save says. The game may
+        /// have been moved, the file may be a year's backup copy, or an older console may
+        /// have saved it with another game's folder. Turn files, orders and the next save
+        /// all go there, and nova.conf's ServerFolder follows it.
+        /// </remarks>
+        private void RestoreGame(string stateFile)
+        {
+            serverState.StatePathName = stateFile;
+            serverState.Restore();
+            serverState.StatePathName = stateFile;
+            serverState.GameFolder = Path.GetDirectoryName(stateFile);
+            folderPath.Text = serverState.GameFolder;
+
+            using (Config conf = new Config())
+            {
+                conf[Global.ServerStateKey] = serverState.StatePathName;
+                conf[Global.ServerFolderKey] = serverState.GameFolder;
             }
         }
 

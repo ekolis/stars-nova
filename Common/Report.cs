@@ -28,6 +28,7 @@
 
 using System;
 using System.Diagnostics;
+using System.Runtime.Serialization;
 using System.Windows.Forms;
 
 namespace Nova.Common
@@ -38,11 +39,21 @@ namespace Nova.Common
     public static class Report
     {
         /// <summary>
+        /// When true, every method here throws a <see cref="ReportException"/>
+        /// instead of showing its dialog. The unit tests turn this on, so a test
+        /// that reaches Report fails with the message rather than opening a modal
+        /// MessageBox on the desktop and hanging the run. Off by default; the game
+        /// never sets it.
+        /// </summary>
+        public static bool ThrowInsteadOfDialog { get; set; }
+
+        /// <summary>
         /// Report an error.
         /// </summary>
         /// <param name="text">Message to display.</param>
         public static void Error(string text)
         {
+            ThrowIfNoDialogs(ReportLevel.Error, text);
             MessageBox.Show(
                 "Nova has encountered an error, but will continue anyway." + Environment.NewLine + "Details: " + text,
                 "Nova - Error ",
@@ -59,6 +70,7 @@ namespace Nova.Common
         /// <param name="text">Message to display.</param>
         public static void Information(string text)
         {
+            ThrowIfNoDialogs(ReportLevel.Information, text);
             MessageBox.Show(
                 text,
                 "Nova - Information",
@@ -74,6 +86,7 @@ namespace Nova.Common
         /// <param name="text">Message to display.</param>
         public static void FatalError(string text)
         {
+            ThrowIfNoDialogs(ReportLevel.FatalError, text);
             MessageBox.Show(
                 text + "\r\n\r\n(This error will terminate the program)",
                 "Nova - Fatal Error",
@@ -92,6 +105,7 @@ namespace Nova.Common
         [Conditional("DEBUG")]
         public static void Debug(string text)
         {
+            ThrowIfNoDialogs(ReportLevel.Debug, text);
             MessageBox.Show(
                 text,
                 "Nova - Debug",
@@ -99,6 +113,71 @@ namespace Nova.Common
                 MessageBoxIcon.Information,
                 MessageBoxDefaultButton.Button1,
                 MessageBoxOptions.DefaultDesktopOnly);
+        }
+
+        /// <summary>
+        /// Throw in place of a dialog while <see cref="ThrowInsteadOfDialog"/> is set.
+        /// </summary>
+        private static void ThrowIfNoDialogs(ReportLevel level, string text)
+        {
+            if (ThrowInsteadOfDialog)
+            {
+                throw new ReportException(level, text);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Which <see cref="Report"/> method was called.
+    /// </summary>
+    public enum ReportLevel
+    {
+        Error,
+        Information,
+        FatalError,
+        Debug
+    }
+
+    /// <summary>
+    /// Thrown by <see cref="Report"/> instead of showing a dialog, while
+    /// <see cref="Report.ThrowInsteadOfDialog"/> is set (under unit tests).
+    /// </summary>
+    /// <remarks>
+    /// Serializable so the message survives if it escapes a worker thread and
+    /// crosses into another AppDomain on its way to the test host.
+    /// </remarks>
+    [Serializable]
+    public class ReportException : Exception
+    {
+        public ReportException(ReportLevel level, string text)
+            : base("Report." + level + ": " + text)
+        {
+            Level = level;
+            Text = text;
+        }
+
+        protected ReportException(SerializationInfo info, StreamingContext context)
+            : base(info, context)
+        {
+            Level = (ReportLevel)info.GetInt32("Level");
+            Text = info.GetString("Text");
+        }
+
+        /// <summary>
+        /// Which Report method was called.
+        /// </summary>
+        public ReportLevel Level { get; private set; }
+
+        /// <summary>
+        /// The text that would have been shown.
+        /// </summary>
+        public string Text { get; private set; }
+
+        public override void GetObjectData(SerializationInfo info, StreamingContext context)
+        {
+            base.GetObjectData(info, context);
+            info.AddValue("Level", (int)Level);
+            info.AddValue("Text", Text);
         }
     }
 }

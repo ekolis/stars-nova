@@ -91,74 +91,67 @@ namespace Nova.Common
 
         
         /// <summary>
-        /// Get the next fleet report in the list that belongs to the same owner.
+        /// Get the next fleet in key order that belongs to the same owner.
         /// </summary>
-        /// <param name="fleet">The current report.</param>
-        /// <returns>The next fleet report, or the current if there is only one.</returns>
-        /// <exception cref="NullReferenceException">If fleet is null.</exception>
+        /// <param name="fleet">The current fleet. It need not be in the list any more.</param>
+        /// <returns>The next fleet, or <paramref name="fleet"/> itself if it has no neighbour.</returns>
+        /// <exception cref="ArgumentNullException">If fleet is null.</exception>
         public Fleet GetNext(Fleet fleet)
+        {
+            return Step(fleet, +1);
+        }
+
+
+        /// <summary>
+        /// Get the previous fleet in key order that belongs to the same owner.
+        /// </summary>
+        /// <param name="fleet">The current fleet. It need not be in the list any more.</param>
+        /// <returns>The previous fleet, or <paramref name="fleet"/> itself if it has no neighbour.</returns>
+        /// <exception cref="ArgumentNullException">If fleet is null.</exception>
+        public Fleet GetPrevious(Fleet fleet)
+        {
+            return Step(fleet, -1);
+        }
+
+
+        /// <summary>
+        /// Walk the fleets in key order, wrapping round, to the nearest one with the same owner.
+        /// </summary>
+        /// <remarks>
+        /// A fleet that is no longer in the list (just merged away, say) still gets a
+        /// neighbour: the walk starts from where its key would sit in the sorted list.
+        /// The walk visits each key at most once, so it ends even if no fleet matches.
+        /// </remarks>
+        private Fleet Step(Fleet fleet, int direction)
         {
             if (fleet == null)
             {
                 throw new ArgumentNullException("fleet");
             }
-            if (Count <= 1)
+
+            List<long> keyList = new List<long>(Keys);
+            keyList.Sort();
+
+            int index = keyList.BinarySearch(fleet.Key);
+            if (index < 0)
             {
-                return fleet;
+                // Not in the list: ~index is where it would go. Start just before that
+                // slot going forward, or on it going backward.
+                int slot = ~index;
+                index = direction > 0 ? slot - 1 : slot;
             }
 
-            List<long> keyList = new List<long>();
-            keyList.AddRange(Keys);
-            keyList.Sort();
-            int nextIndex = keyList.IndexOf(fleet.Key);
-            
-            do
+            for (int step = 0; step < keyList.Count; step++)
             {
-                nextIndex = nextIndex + 1;
-                if (nextIndex >= keyList.Count)
+                index = (index + direction + keyList.Count) % keyList.Count;
+                Fleet candidate = this[keyList[index]];
+                if (candidate.Owner == fleet.Owner)
                 {
-                    nextIndex = 0;
+                    return candidate;
                 }
-            }
-            while (this[keyList[nextIndex]].Owner != fleet.Owner);
-            
-            return this[keyList[nextIndex]];
-        }
-        
-        
-        /// <summary>
-        /// Get the previous fleet report in the list that belongs to same owner.
-        /// </summary>
-        /// <param name="fleet">The current report.</param>
-        /// <returns>The next fleet report, or the current if there is only one.</returns>
-        /// <exception cref="NullReferenceException">If fleet is null.</exception>
-        public Fleet GetPrevious(Fleet fleet)
-        {
-            if (fleet == null)
-            {
-                throw new ArgumentNullException("report");
-            }
-            if (Count <= 1)
-            {
-                return fleet;
             }
 
-            List<long> keyList = new List<long>();
-            keyList.AddRange(Keys);
-            keyList.Sort();
-            int nextIndex = keyList.IndexOf(fleet.Key);
-            
-            do
-            {
-                nextIndex = nextIndex - 1;
-                if (nextIndex < 0)
-                {
-                    nextIndex = keyList.Count - 1;
-                }
-            }
-            while (this[keyList[nextIndex]].Owner != fleet.Owner);
-            
-            return this[keyList[nextIndex]];
+            return fleet;
         }
     }
 }

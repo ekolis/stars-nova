@@ -123,12 +123,18 @@ namespace Nova.Tests.UnitTests
             shipHull.Mass = 5000;
             shipHull.Properties.Add("Hull", hull);
             shipHull.Properties.Add("Battle Movement", new DoubleProperty(1.0));
+            shipHull.Properties.Add("Weapon", new Weapon { Power = 100, Range = 3, Initiative = 1, Accuracy = 90 });
 
             cruiser.Blueprint = shipHull;
             cruiser.Name = "Cruiser";
 
             frigate.Blueprint = shipHull;
             frigate.Name = "Frigate";
+
+            // Resolve each design's summary (mass, cost, weapons) before battle,
+            // mirroring how designs are updated when they are created/loaded in the game.
+            cruiser.Update();
+            frigate.Update();
 
             token1 = new ShipToken(cruiser, 1);
             token2 = new ShipToken(frigate, 1);

@@ -331,7 +331,7 @@ namespace Nova.WinForms.Gui
             this.groupBox3.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             this.groupBox3.Location = new System.Drawing.Point(0, 120);
             this.groupBox3.Name = "groupBox3";
-            this.groupBox3.Size = new System.Drawing.Size(170, 265);
+            this.groupBox3.Size = new System.Drawing.Size(170, 228);
             this.groupBox3.TabIndex = 96;
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Waypoints";
@@ -547,9 +547,9 @@ namespace Nova.WinForms.Gui
             // groupBox2
             // 
             this.groupBox2.Controls.Add(this.WaypointTasks);
-            this.groupBox2.Location = new System.Drawing.Point(0, 392);
+            this.groupBox2.Location = new System.Drawing.Point(0, 351);
             this.groupBox2.Name = "groupBox2";
-            this.groupBox2.Size = new System.Drawing.Size(170, 60);
+            this.groupBox2.Size = new System.Drawing.Size(170, 50);
             this.groupBox2.TabIndex = 100;
             this.groupBox2.TabStop = false;
             this.groupBox2.Text = "Waypoint Task";
@@ -565,12 +565,14 @@ namespace Nova.WinForms.Gui
             "Invade",
             "Scrap",
             "Unload Cargo",
-            "Lay Mines"});
-            this.WaypointTasks.Location = new System.Drawing.Point(7, 20);
+            "Lay Mines",
+            "Remote Mining"});
+            this.WaypointTasks.Location = new System.Drawing.Point(7, 19);
             this.WaypointTasks.Name = "WaypointTasks";
             this.WaypointTasks.Size = new System.Drawing.Size(152, 21);
             this.WaypointTasks.TabIndex = 68;
             this.WaypointTasks.TabStop = false;
+            this.WaypointTasks.SelectionChangeCommitted += new System.EventHandler(this.WaypointTaskChanged);
             // 
             // meterCargoOther
             // 
@@ -631,7 +633,7 @@ namespace Nova.WinForms.Gui
             this.Controls.Add(this.groupStatus);
             this.Controls.Add(this.groupBox1);
             this.Name = "FleetDetail";
-            this.Size = new System.Drawing.Size(355, 453);
+            this.Size = new System.Drawing.Size(355, 406);
             ((System.ComponentModel.ISupportInitialize)(this.warpFactor)).EndInit();
             this.groupBox1.ResumeLayout(false);
             this.groupStatus.ResumeLayout(false);

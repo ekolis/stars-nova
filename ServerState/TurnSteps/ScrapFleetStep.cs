@@ -49,7 +49,15 @@ namespace Nova.Server.TurnSteps
 
                         EmpireData sender = serverState.AllEmpires[fleet.Owner];
 
-                        waypointZero.Task.Perform(fleet, targetStar, sender);
+                        // The planet's owner decides Ultimate Recycling's share.
+                        EmpireData planetOwner = null;
+                        if (targetStar != null)
+                        {
+                            serverState.AllEmpires.TryGetValue(targetStar.Owner, out planetOwner);
+                        }
+
+                        waypointZero.Task.Perform(fleet, targetStar, sender, planetOwner);
+                        serverState.AllMessages.AddRange(waypointZero.Task.Messages);
                     }
                 }
             }

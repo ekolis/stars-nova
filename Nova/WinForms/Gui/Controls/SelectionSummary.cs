@@ -36,7 +36,9 @@ namespace Nova.WinForms.Gui
         private readonly EmpireData empireState;
         
         private Mappable summaryItem = null;
-        
+
+        private readonly MinefieldSummary minefieldSummary;
+
         public PlanetSummary PlanetSummary
         {
             get { return planetSummary; }
@@ -55,8 +57,24 @@ namespace Nova.WinForms.Gui
         public SelectionSummary(EmpireData empireState)
         {
             this.empireState = empireState;
-            
+
             InitializeComponent();
+
+            minefieldSummary = new MinefieldSummary(empireState);
+            minefieldSummary.Location = new Point(5, 15);
+            minefieldSummary.Hide();
+            summaryFrame.Controls.Add(minefieldSummary);
+        }
+
+        /// <Summary>
+        /// Show one of the summaries (or none) and hide the others.
+        /// </Summary>
+        private void ShowOnly(Control summary)
+        {
+            PlanetSummary.Visible = summary == PlanetSummary;
+            FleetSummary.Visible = summary == FleetSummary;
+            minefieldSummary.Visible = summary == minefieldSummary;
+            Invalidate();
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -74,23 +92,18 @@ namespace Nova.WinForms.Gui
             {
                 this.summaryFrame.Text = report.Name + " is unexplored";
                 summaryItem = null;
-                PlanetSummary.Hide();
-                FleetSummary.Hide();
-                Invalidate();
+                ShowOnly(null);
                 return;
             }
-            
-            // If we are displaying a fleet clear it out and add the planet
-            // Summary display.
 
-            if (summaryItem is FleetIntel || summaryItem == null)
+            // If we are displaying something else clear it out and add the planet
+            // Summary display. (This used to check only for a fleet.)
+            if (!(summaryItem is StarIntel))
             {
-                PlanetSummary.Show();
-                FleetSummary.Hide();
-                Invalidate();
+                ShowOnly(PlanetSummary);
             }
 
-            summaryItem = report;            
+            summaryItem = report;
 
             this.summaryFrame.Text = "Summary of " + report.Name;
             PlanetSummary.Location = new Point(5, 15);
@@ -103,17 +116,27 @@ namespace Nova.WinForms.Gui
         /// <param name="Item">The <see cref="Item"/> to display (a <see cref="Fleet"/> or <see cref="Star"/>).</param>
         private void DisplayFleet(FleetIntel report)
         {
-            if (summaryItem is StarIntel || summaryItem == null)
+            if (!(summaryItem is FleetIntel))
             {
-                FleetSummary.Show();
-                PlanetSummary.Hide();
-                Invalidate();
+                ShowOnly(FleetSummary);
             }
 
             summaryItem = report;
             this.summaryFrame.Text = "Summary of " + report.Name;
             FleetSummary.Location = new Point(5, 15);
             FleetSummary.Value = report;
+        }
+
+        /// <Summary>
+        /// Display a minefield Summary.
+        /// </Summary>
+        /// <param name="minefield">The minefield picked on the star map.</param>
+        private void DisplayMinefield(Minefield minefield)
+        {
+            ShowOnly(minefieldSummary);
+            summaryItem = minefield;
+            this.summaryFrame.Text = minefieldSummary.Title(minefield);
+            minefieldSummary.Value = minefield;
         }
 
         /// <Summary>
@@ -128,13 +151,16 @@ namespace Nova.WinForms.Gui
             if (item == null)
             {
                 this.summaryFrame.Text = "Nothing Selected";
-                FleetSummary.Hide();
-                PlanetSummary.Hide();
-                Invalidate();
+                summaryItem = null;
+                ShowOnly(null);
                 return;
             }
 
-            if (item is FleetIntel || item is Fleet)
+            if (item is Minefield)
+            {
+                DisplayMinefield((Minefield)item);
+            }
+            else if (item is FleetIntel || item is Fleet)
             {
                 FleetIntel report = null;
                 empireState.FleetReports.TryGetValue(item.Key, out report);

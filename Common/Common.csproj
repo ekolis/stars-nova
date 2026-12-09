@@ -22,7 +22,7 @@
     <UpgradeBackupLocation>
     </UpgradeBackupLocation>
     <OldToolsVersion>3.5</OldToolsVersion>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <PublishUrl>publish\</PublishUrl>
     <Install>true</Install>
     <InstallFrom>Disk</InstallFrom>
@@ -158,8 +158,13 @@
     <Compile Include="Commands\DesignCommand.cs" />
     <Compile Include="Commands\ICommand.cs" />
     <Compile Include="Commands\RenameFleetCommand.cs" />
+    <Compile Include="Commands\SplitMergeCommand.cs" />
+    <Compile Include="Commands\CommandReader.cs" />
+    <Compile Include="Commands\CommandStack.cs" />
+    <Compile Include="Commands\CargoTransferCommand.cs" />
     <Compile Include="Commands\ResearchCommand.cs" />
     <Compile Include="Commands\WaypointCommand.cs" />
+    <Compile Include="Commands\WaypointEdit.cs" />
     <Compile Include="Converters\HullModuleConverter.cs" />
     <Compile Include="DataStructures\BattleStep.cs" />
     <Compile Include="DataStructures\BattleStepDestroy.cs" />
@@ -305,6 +310,7 @@
     <Compile Include="Waypoints\InvadeTask.cs" />
     <Compile Include="Waypoints\IWaypointTask.cs" />
     <Compile Include="Waypoints\LayMinesTask.cs" />
+    <Compile Include="Waypoints\RemoteMiningTask.cs" />
     <Compile Include="Waypoints\CargoTask.cs" />
     <Compile Include="Waypoints\NoTask.cs" />
     <Compile Include="Waypoints\ScrapTask.cs" />

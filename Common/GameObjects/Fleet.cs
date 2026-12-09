@@ -262,7 +262,7 @@ namespace Nova.Common
         }
 
         /// <summary>
-        /// Return the the number of mines this fleet can lay.
+        /// Return the the number of mines this fleet can lay in a year, of every kind.
         /// </summary>
         public int NumberOfMines
         {
@@ -276,6 +276,34 @@ namespace Nova.Common
                 }
 
                 return mineCount;
+            }
+        }
+
+        /// <summary>
+        /// The number of mines of one kind this fleet lays in a year: each ship's rate times
+        /// the number of those ships.
+        /// </summary>
+        public int MinesLaidPerYear(MineType kind)
+        {
+            int mineCount = 0;
+
+            foreach (ShipToken token in tokens.Values)
+            {
+                mineCount += token.Design.MinesLaidPerYear(kind) * token.Quantity;
+            }
+
+            return mineCount;
+        }
+
+        /// <summary>
+        /// The fleet's remote mining rating: every ship's mining robots, times the number of
+        /// those ships. (Remote mining caps what a fleet mines at RemoteMiningTask.MaxMiningRate.)
+        /// </summary>
+        public int MiningRate
+        {
+            get
+            {
+                return tokens.Values.Sum(token => token.Design.MiningRate * token.Quantity);
             }
         }
         
@@ -362,7 +390,8 @@ namespace Nova.Common
         }
 
         /// <summary>
-        /// Return the cost of a fleet. 
+        /// Return the cost of a fleet: every ship in it. (This used to add each design's cost
+        /// once, however many ships were built to it.)
         /// </summary>
         public Resources TotalCost
         {
@@ -372,7 +401,7 @@ namespace Nova.Common
 
                 foreach (ShipToken token in tokens.Values)
                 {
-                    cost += token.Design.Cost;
+                    cost += token.Design.Cost * token.Quantity;
                 }
 
                 return cost;
@@ -398,6 +427,29 @@ namespace Nova.Common
             get
             {
                 return tokens.Values.Sum(token => token.Design.FuelCapacity * token.Quantity);
+            }
+        }
+
+        /// <summary>
+        /// The fuel the fleet makes each year, in mg: every ship's (fuel transports and
+        /// anti-matter generators make fuel).
+        /// </summary>
+        public int FuelGeneration
+        {
+            get
+            {
+                return tokens.Values.Sum(token => token.Design.FuelGeneration * token.Quantity);
+            }
+        }
+
+        /// <summary>
+        /// The number of ships in the fleet, of every design.
+        /// </summary>
+        public int ShipCount
+        {
+            get
+            {
+                return tokens.Values.Sum(token => token.Quantity);
             }
         }
 
@@ -577,6 +629,25 @@ namespace Nova.Common
         }
 
         /// <summary>
+        /// Add a year's worth of the fuel the fleet makes, up to what its tanks hold.
+        /// </summary>
+        /// <remarks>
+        /// As in Stars!: each year a fleet that isn't refuelled at a starbase gains 200 mg for
+        /// each Fuel Transport or Super-Fuel Xport in it and 50 mg for each Anti-matter
+        /// Generator, whether it moved or not. The fuel stays in this fleet.
+        /// </remarks>
+        public void GenerateFuel()
+        {
+            int generated = FuelGeneration;
+            if (generated <= 0)
+            {
+                return;
+            }
+
+            FuelAvailable = Math.Min(TotalFuelCapacity, FuelAvailable + generated);
+        }
+
+        /// <summary>
         /// Return the fuel consumption (mg per year) of the fleet at the specified
         /// warp factor.
         /// </summary>
@@ -599,9 +670,11 @@ namespace Nova.Common
             }
 
 
+            // Every ship burns fuel, each with its share of the cargo. (This used to add one
+            // ship's fuel for each design, however many ships were built to it.)
             foreach (ShipToken token in tokens.Values)
             {
-                fuelConsumption += token.Design.FuelConsumption(warpFactor, race, (int)(token.Design.CargoCapacity * cargoFullness)); 
+                fuelConsumption += token.Design.FuelConsumption(warpFactor, race, (int)(token.Design.CargoCapacity * cargoFullness)) * token.Quantity;
             }
 
             return fuelConsumption;

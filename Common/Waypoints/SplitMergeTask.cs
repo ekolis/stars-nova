@@ -161,32 +161,33 @@ namespace Nova.Common.Waypoints
         /// <inheritdoc />
         public XmlElement ToXml(XmlDocument xmldoc)
         {
-            XmlElement xmlelTask = xmldoc.CreateElement("SplitMergeTask");            
-            
-            // We are either merging or splitting. For a merge we need two keys (one comes from this waypoint's owner)
-            // and for a split, one key and 2 compositions. Avoid extra XML clutter.
+            XmlElement xmlelTask = xmldoc.CreateElement("SplitMergeTask");
+
+            // A merge also names the other fleet (the first one is this waypoint's owner).
+            // Both kinds save the two compositions, so a merge can move only some of the ships.
+            // (Merges used to save the key alone, which made every merge a full merge.)
             if (OtherFleetKey != 0)
             {
-                // ??? How is a partial merge handled? - Dan 04 May 17
                 Global.SaveData(xmldoc, xmlelTask, "RightKey", OtherFleetKey.ToString("X"));
             }
-            else
-            {            
+
+            if (LeftComposition != null && RightComposition != null)
+            {
                 XmlElement xmlelLeft = xmldoc.CreateElement("LeftComposition");
                 foreach (ShipToken token in LeftComposition.Values)
                 {
                     xmlelLeft.AppendChild(token.ToXml(xmldoc));
-                }            
+                }
                 xmlelTask.AppendChild(xmlelLeft);
-                
+
                 XmlElement xmlelRight = xmldoc.CreateElement("RightComposition");
                 foreach (ShipToken token in RightComposition.Values)
                 {
                     xmlelRight.AppendChild(token.ToXml(xmldoc));
-                }            
+                }
                 xmlelTask.AppendChild(xmlelRight);
             }
-            
+
             return xmlelTask;
         }
 
@@ -194,12 +195,43 @@ namespace Nova.Common.Waypoints
         /// <inheritdoc />
         public bool IsValid(Fleet fleet, Mappable target, EmpireData sender, EmpireData receiver)
         {
-            // fleet is the original fleet to split, or the recipient of a merge.
-            // target (as Fleet) is the new fleet in a split, or the fleet to be merged into FirstFleet.           
-            
-            // TODO (priority 5) - Validate SplitMergeTask:
-            // fleet & target valid vs sender versions
-            // FirstFleet cargo + SecondFleet cargo = original cargo from either fleet + target or senders's fleets.
+            // fleet is the original fleet to split, or the fleet that was given the merge order.
+            // The other fleet of a merge is found by OtherFleetKey; target is not used.
+            Fleet otherFleet = null;
+            if (OtherFleetKey != 0)
+            {
+                otherFleet = FindOtherFleet(sender, receiver);
+                if (otherFleet == null)
+                {
+                    return Refuse(fleet, "could not merge: the other fleet no longer exists.");
+                }
+                if (otherFleet.Position != fleet.Position)
+                {
+                    return Refuse(fleet, "could not merge with " + otherFleet.Name + ": the fleets are no longer in the same place.");
+                }
+            }
+
+            if (!HasCompositions)
+            {
+                // A merge order saved before compositions were: it merges everything.
+                return true;
+            }
+
+            // The ships asked for must be exactly the ships there are, design by design:
+            // a split or merge only moves ships, it never makes or loses any.
+            foreach (long key in AllDesignKeys(fleet, otherFleet))
+            {
+                int wantLeft = CountOf(LeftComposition, key);
+                int wantRight = CountOf(RightComposition, key);
+                int have = CountOf(fleet.Composition, key) + (otherFleet == null ? 0 : CountOf(otherFleet.Composition, key));
+
+                if (wantLeft < 0 || wantRight < 0 || wantLeft + wantRight != have)
+                {
+                    string what = otherFleet == null ? "could not split" : "could not merge with " + otherFleet.Name;
+                    return Refuse(fleet, what + ": its ships have changed since the order was given.");
+                }
+            }
+
             return true;
         }
         
@@ -207,41 +239,129 @@ namespace Nova.Common.Waypoints
         /// <inheritdoc />
         public bool Perform(Fleet fleet, Mappable target, EmpireData sender, EmpireData receiver)
         { 
-            Fleet secondFleet = null;
-            
-            // Look for an appropiate fleet for a merge.
             if (OtherFleetKey != 0)
             {
-                // This allows to merge with other empires if desired at some point.
-                if (receiver != null && receiver.OwnedFleets.ContainsKey(OtherFleetKey))
+                Fleet otherFleet = FindOtherFleet(sender, receiver);
+                if (otherFleet == null)
                 {
-                    secondFleet = receiver.OwnedFleets[OtherFleetKey];
+                    // IsValid reports this. (A merge whose other fleet had gone used to
+                    // fall through to the split code and make an empty new fleet.)
+                    return false;
                 }
-                else if (sender.OwnedFleets.ContainsKey(OtherFleetKey)) 
-                {
-                    // The other fleet is also ours: OtherFleetKey belongs to the same Race/Player as the fleet with the SplitMergeTask waypoint order.
-                    secondFleet = sender.OwnedFleets[OtherFleetKey];    
-                }
-            }
-            
-            // Found fleet => Merge            
-            if (secondFleet != null)
-            {
-                MergeFleets(fleet, secondFleet);
-            }
-            else
-            {
-                // Else it's a split. Need a new fleet so clone original
-                // and change stuff.
-                secondFleet = sender.MakeNewFleet(fleet);
-            
-                ReassignShips(fleet, secondFleet);
 
-                // Now send new Fleets to limbo pending inclusion.
-                sender.TemporaryFleets.Add(secondFleet);                
+                Reassign(fleet, otherFleet);
+                return true;
             }
 
-            return true;            
+            // A split. Need a new fleet so clone original and change stuff.
+            Fleet newFleet = sender.MakeNewFleet(fleet);
+
+            ReassignShips(fleet, newFleet);
+
+            // Now send new Fleets to limbo pending inclusion.
+            sender.TemporaryFleets.Add(newFleet);
+
+            return true;
+        }
+
+
+        /// <summary>
+        /// Move the ships between two fleets as this order says: fleet and the other fleet of a
+        /// merge, or fleet and the (new, empty) fleet a split makes. Check IsValid first.
+        /// </summary>
+        /// <remarks>
+        /// Used by <see cref="Nova.Common.Commands.SplitMergeCommand"/>, which splits and merges
+        /// at once when orders are read, and by Perform for old waypoint-task orders.
+        /// </remarks>
+        public void Reassign(Fleet fleet, Fleet otherFleet)
+        {
+            if (HasCompositions)
+            {
+                ReassignShips(fleet, otherFleet);
+            }
+            else if (OtherFleetKey != 0)
+            {
+                // A merge order saved before compositions were: everything into fleet.
+                MergeFleets(fleet, otherFleet);
+            }
+        }
+
+
+        /// <summary>
+        /// Whether this task says which ships end up on each side (every split does; merge
+        /// orders saved before partial merges were supported do not).
+        /// </summary>
+        private bool HasCompositions
+        {
+            get
+            {
+                return LeftComposition != null && RightComposition != null
+                    && (LeftComposition.Count > 0 || RightComposition.Count > 0);
+            }
+        }
+
+
+        /// <summary>
+        /// Find the other fleet of a merge.
+        /// </summary>
+        /// <returns>The fleet, or null if neither empire owns it.</returns>
+        private Fleet FindOtherFleet(EmpireData sender, EmpireData receiver)
+        {
+            Fleet otherFleet;
+
+            // This allows to merge with other empires if desired at some point.
+            if (receiver != null && receiver.OwnedFleets.TryGetValue(OtherFleetKey, out otherFleet))
+            {
+                return otherFleet;
+            }
+
+            // The other fleet is also ours: OtherFleetKey belongs to the same Race/Player as the fleet with the SplitMergeTask waypoint order.
+            if (sender != null && sender.OwnedFleets.TryGetValue(OtherFleetKey, out otherFleet))
+            {
+                return otherFleet;
+            }
+
+            return null;
+        }
+
+
+        /// <summary>
+        /// Every design that appears in the task or in either fleet.
+        /// </summary>
+        private List<long> AllDesignKeys(Fleet fleet, Fleet otherFleet)
+        {
+            IEnumerable<long> keys = fleet.Composition.Keys;
+            if (LeftComposition != null)
+            {
+                keys = keys.Concat(LeftComposition.Keys);
+            }
+            if (RightComposition != null)
+            {
+                keys = keys.Concat(RightComposition.Keys);
+            }
+            if (otherFleet != null)
+            {
+                keys = keys.Concat(otherFleet.Composition.Keys);
+            }
+            return keys.Distinct().ToList();
+        }
+
+
+        private static int CountOf(Dictionary<long, ShipToken> composition, long key)
+        {
+            ShipToken token;
+            return composition != null && composition.TryGetValue(key, out token) ? token.Quantity : 0;
+        }
+
+
+        private bool Refuse(Fleet fleet, string reason)
+        {
+            Message message = new Message();
+            message.Audience = fleet.Owner;
+            message.Text = "Fleet " + fleet.Name + " " + reason;
+            message.Type = Name;
+            Messages.Add(message);
+            return false;
         }
 
 
@@ -251,7 +371,8 @@ namespace Nova.Common.Waypoints
         /// </summary>
         /// <remarks>
         /// This is a simple merge where all the ships end up in one fleet.
-        /// All ships end up in the left fleet.
+        /// All ships end up in the left fleet. Only used now for merge orders
+        /// saved before merges carried their compositions.
         /// </remarks>
         /// <param name="left">The composition of ships on the left side of the SplitFleetsDialog dialog.</param>
         /// <param name="right">The composition of ships on the right side of the SplitFleetsDialog dialog.</param>
@@ -282,49 +403,74 @@ namespace Nova.Common.Waypoints
         /// <param name="left">Original Fleet.</param>
         /// <param name="right">New Fleet.</param>
         private void ReassignShips(Fleet left, Fleet right)
-        {            
-            foreach (long key in LeftComposition.Keys)
+        {
+            if (LeftComposition == null)
             {
-                int leftNewCount = LeftComposition[key].Quantity;
-                int leftOldCount = left.Composition.ContainsKey(key) ? left.Composition[key].Quantity : 0;                
+                return;
+            }
+
+            bool moved = false;
+
+            // Snapshot the keys: moving ships adds and removes composition entries. A design
+            // the left fleet has but LeftComposition leaves out means "none of these on the left".
+            foreach (long key in LeftComposition.Keys.Concat(left.Composition.Keys).Distinct().ToList())
+            {
+                int leftNewCount = CountOf(LeftComposition, key);
+                int leftOldCount = CountOf(left.Composition, key);
 
                 if (leftNewCount == leftOldCount)
                 {
                     continue; // no moves of this design
                 }
 
-                Fleet from;
-                Fleet to;
-                int moveCount;
-                
                 if (leftNewCount > leftOldCount)
                 {
-                    from = right;
-                    to = left;
-                    moveCount = leftNewCount - leftOldCount;
+                    MoveShips(right, left, key, leftNewCount - leftOldCount);
                 }
                 else
                 {
-                    from = left;
-                    to = right;
-                    moveCount = leftOldCount - leftNewCount;
+                    MoveShips(left, right, key, leftOldCount - leftNewCount);
                 }
-                
-                if (!to.Composition.ContainsKey(key))
-                {
-                    to.Composition.Add(key, new ShipToken(from.Composition[key].Design, 0));
-                }
-                
-                to.Composition[key].Quantity += moveCount;
-                from.Composition[key].Quantity -= moveCount;
-                
-                if (from.Composition[key].Quantity == 0)
-                {
-                    from.Composition.Remove(key);
-                }
-                
+
+                moved = true;
+            }
+
+            if (moved)
+            {
                 ReassignCargo(left, right);
-            }            
+            }
+        }
+
+
+        /// <summary>
+        /// Move some ships of one design from one fleet to another.
+        /// </summary>
+        /// <remarks>
+        /// A token's Armor is the total for the whole stack, so the moved ships take their
+        /// share of it. (They used to arrive with no armor at all, i.e. 100% damaged.)
+        /// </remarks>
+        private static void MoveShips(Fleet from, Fleet to, long key, int count)
+        {
+            ShipToken source = from.Composition[key];
+            count = Math.Min(count, source.Quantity);
+            double armorMoved = source.Armor * count / source.Quantity;
+
+            ShipToken destination;
+            if (!to.Composition.TryGetValue(key, out destination))
+            {
+                destination = new ShipToken(source.Design, 0, 0);
+                to.Composition.Add(key, destination);
+            }
+
+            destination.Quantity += count;
+            destination.Armor += armorMoved;
+            source.Quantity -= count;
+            source.Armor -= armorMoved;
+
+            if (source.Quantity == 0)
+            {
+                from.Composition.Remove(key);
+            }
         }
       
         

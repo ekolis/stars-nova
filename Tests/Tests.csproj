@@ -12,7 +12,7 @@
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>Nova.Tests</RootNamespace>
     <AssemblyName>Nova.Tests</AssemblyName>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <FileUpgradeFlags>
     </FileUpgradeFlags>
@@ -124,6 +124,28 @@
   <ItemGroup>
     <Compile Include="..\VersionInfo.cs" />
     <Compile Include="UnitTests\BattleEngineTest.cs" />
+    <Compile Include="UnitTests\CargoTaskTest.cs" />
+    <Compile Include="UnitTests\CargoTransferTest.cs" />
+    <Compile Include="UnitTests\ShipDesignTest.cs" />
+    <Compile Include="UnitTests\ShipStatsTest.cs" />
+    <Compile Include="UnitTests\ComponentDataTest.cs" />
+    <Compile Include="UnitTests\HullRefreshTest.cs" />
+    <Compile Include="UnitTests\ScrapAndColoniseTest.cs" />
+    <Compile Include="UnitTests\MinefieldSummaryTest.cs" />
+    <Compile Include="UnitTests\ScanningTest.cs" />
+    <Compile Include="UnitTests\IntelWriterTest.cs" />
+    <Compile Include="UnitTests\GravityToleranceTest.cs" />
+    <Compile Include="UnitTests\FleetListTest.cs" />
+    <Compile Include="UnitTests\SplitMergeTaskTest.cs" />
+    <Compile Include="UnitTests\SplitMergeCommandTest.cs" />
+    <Compile Include="UnitTests\FreighterGrowthTest.cs" />
+    <Compile Include="UnitTests\MineLayingTest.cs" />
+    <Compile Include="UnitTests\RemoteMiningTest.cs" />
+    <Compile Include="UnitTests\RemoteMiningLoadTest.cs" />
+    <Compile Include="UnitTests\MinefieldHitTest.cs" />
+    <Compile Include="UnitTests\MinefieldScenario.cs" />
+    <Compile Include="UnitTests\MinefieldTurnTest.cs" />
+    <Compile Include="UnitTests\WaypointTaskTest.cs" />
     <Compile Include="IntegrationTests\BattleReportTests.cs" />
     <Compile Include="UnitTests\BombingTest.cs" />
     <Compile Include="IntegrationTests\IntelTests.cs" />
@@ -135,6 +157,8 @@
     <Compile Include="UnitTests\GlobalTests.cs" />
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="UnitTests\RaceAdvantagePointCalculatorTest.cs" />
+    <Compile Include="ReportSetUp.cs" />
+    <Compile Include="UnitTests\ReportTest.cs" />
     <Compile Include="UnitTests\StarMapInitialiserTest.cs" />
     <Compile Include="UnitTests\TechLevelTest.cs" />
     <Compile Include="UnitTests\StarTest.cs" />

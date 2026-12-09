@@ -217,6 +217,7 @@ Are you sure you want to do this?";
             shipArmor.Text = "0";
             shipShields.Text = "0";
             shipCloak.Text = "0";
+            shipScanRange.Text = "0";
            
             if (empireId == clientState.EmpireState.Id)
             {
@@ -321,6 +322,19 @@ Are you sure you want to do this?";
             this.shipArmor.Text = design.Armor.ToString(System.Globalization.CultureInfo.InvariantCulture);
             this.shipShields.Text = design.Shield.ToString(System.Globalization.CultureInfo.InvariantCulture);
             this.cargoCapacity.Text = design.CargoCapacity.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            // Your own designs as your ships scan with them (No Advanced Scanners doubles the
+            // normal range); anyone else's by their parts, as Stars! shows them.
+            if (design.Owner == clientState.EmpireState.Id)
+            {
+                this.shipScanRange.Text = ShipDesignDialog.ScanRangeText(
+                    clientState.EmpireState.NormalScanRange(design),
+                    clientState.EmpireState.PenetratingScanRange(design));
+            }
+            else
+            {
+                this.shipScanRange.Text = ShipDesignDialog.ScanRangeText(design.ScanRangeNormal, design.ScanRangePenetrating);
+            }
 
             if (design.Type == ItemType.Starbase)
             {

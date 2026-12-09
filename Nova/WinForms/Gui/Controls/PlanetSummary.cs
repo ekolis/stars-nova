@@ -29,6 +29,7 @@ namespace Nova.WinForms.Gui
     
     using Nova.Client;
     using Nova.Common;
+    using Nova.Common.Waypoints;
     using Nova.ControlLibrary;
 
     /// <Summary>
@@ -495,18 +496,13 @@ namespace Nova.WinForms.Gui
                     this.reportAge.Text = "Report is " + (empireState.TurnYear - reportYear) + " years old";
                 }
                 
+                Resources minerals = RemoteMiningTask.SurfaceMineralsSeen(empireState, value);
+                this.ironiumGauge.Value = minerals.Ironium;
+                this.boraniumGauge.Value = minerals.Boranium;
+                this.germaniumGauge.Value = minerals.Germanium;
                 if (value.Owner == empireState.Id)
                 {
-                    this.ironiumGauge.Value = empireState.OwnedStars[value.Name].ResourcesOnHand.Ironium;
-                    this.boraniumGauge.Value = empireState.OwnedStars[value.Name].ResourcesOnHand.Boranium;
-                    this.germaniumGauge.Value = empireState.OwnedStars[value.Name].ResourcesOnHand.Germanium;
                     empireState.OwnedStars[value.Name].AddObserver((IStarObserver)this);
-                }
-                else
-                {
-                    this.ironiumGauge.Value = 0;
-                    this.boraniumGauge.Value = 0;
-                    this.germaniumGauge.Value = 0;
                 }
 
                 this.ironiumGauge.Marker = empireState.StarReports[value.Name].MineralConcentration.Ironium;

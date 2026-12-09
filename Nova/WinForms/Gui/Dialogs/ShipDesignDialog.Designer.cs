@@ -73,6 +73,9 @@ namespace Nova.WinForms.Gui
         private Label label12;
         private Label CargoCapacity;
         private Label label3;
+        private Label label16;
+        private Label ShipScanRange;
+        private Label label17;
         private GroupBox groupBox7;
         private Graph graph1;
         private Button PrevImageButton;
@@ -137,6 +140,9 @@ namespace Nova.WinForms.Gui
             this.label4 = new System.Windows.Forms.Label();
             this.CapacityType = new System.Windows.Forms.Label();
             this.label2 = new System.Windows.Forms.Label();
+            this.label16 = new System.Windows.Forms.Label();
+            this.ShipScanRange = new System.Windows.Forms.Label();
+            this.label17 = new System.Windows.Forms.Label();
             this.groupBox3 = new System.Windows.Forms.GroupBox();
             this.DesignResources = new Nova.ControlLibrary.ResourceDisplay();
             this.DesignName = new System.Windows.Forms.TextBox();
@@ -176,7 +182,7 @@ namespace Nova.WinForms.Gui
             this.Cancel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.Cancel.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             this.Cancel.FlatStyle = System.Windows.Forms.FlatStyle.System;
-            this.Cancel.Location = new System.Drawing.Point(698, 624);
+            this.Cancel.Location = new System.Drawing.Point(698, 639);
             this.Cancel.Name = "Cancel";
             this.Cancel.Size = new System.Drawing.Size(75, 23);
             this.Cancel.TabIndex = 0;
@@ -186,7 +192,7 @@ namespace Nova.WinForms.Gui
             // 
             this.SaveButton.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Bottom | System.Windows.Forms.AnchorStyles.Right)));
             this.SaveButton.FlatStyle = System.Windows.Forms.FlatStyle.System;
-            this.SaveButton.Location = new System.Drawing.Point(618, 624);
+            this.SaveButton.Location = new System.Drawing.Point(618, 639);
             this.SaveButton.Name = "SaveButton";
             this.SaveButton.Size = new System.Drawing.Size(75, 23);
             this.SaveButton.TabIndex = 1;
@@ -209,7 +215,7 @@ namespace Nova.WinForms.Gui
             this.groupBox2.FlatStyle = System.Windows.Forms.FlatStyle.System;
             this.groupBox2.Location = new System.Drawing.Point(393, 16);
             this.groupBox2.Name = "groupBox2";
-            this.groupBox2.Size = new System.Drawing.Size(373, 591);
+            this.groupBox2.Size = new System.Drawing.Size(373, 606);
             this.groupBox2.TabIndex = 3;
             this.groupBox2.TabStop = false;
             this.groupBox2.Text = "New Design";
@@ -275,6 +281,9 @@ namespace Nova.WinForms.Gui
             // 
             // groupBox4
             // 
+            this.groupBox4.Controls.Add(this.label16);
+            this.groupBox4.Controls.Add(this.ShipScanRange);
+            this.groupBox4.Controls.Add(this.label17);
             this.groupBox4.Controls.Add(this.label3);
             this.groupBox4.Controls.Add(this.label12);
             this.groupBox4.Controls.Add(this.CargoCapacity);
@@ -295,7 +304,7 @@ namespace Nova.WinForms.Gui
             this.groupBox4.Controls.Add(this.label2);
             this.groupBox4.Location = new System.Drawing.Point(196, 470);
             this.groupBox4.Name = "groupBox4";
-            this.groupBox4.Size = new System.Drawing.Size(165, 115);
+            this.groupBox4.Size = new System.Drawing.Size(165, 130);
             this.groupBox4.TabIndex = 15;
             this.groupBox4.TabStop = false;
             this.groupBox4.Text = "Primary Characteristics";
@@ -308,6 +317,33 @@ namespace Nova.WinForms.Gui
             this.label3.Size = new System.Drawing.Size(79, 13);
             this.label3.TabIndex = 15;
             this.label3.Text = "Cargo Capacity";
+            // 
+            // label16
+            // 
+            this.label16.AutoSize = true;
+            this.label16.Location = new System.Drawing.Point(6, 111);
+            this.label16.Name = "label16";
+            this.label16.Size = new System.Drawing.Size(75, 13);
+            this.label16.TabIndex = 18;
+            this.label16.Text = "Scanner Range";
+            // 
+            // ShipScanRange
+            // 
+            this.ShipScanRange.Location = new System.Drawing.Point(95, 111);
+            this.ShipScanRange.Name = "ShipScanRange";
+            this.ShipScanRange.Size = new System.Drawing.Size(50, 13);
+            this.ShipScanRange.TabIndex = 19;
+            this.ShipScanRange.Text = "0";
+            this.ShipScanRange.TextAlign = System.Drawing.ContentAlignment.TopRight;
+            // 
+            // label17
+            // 
+            this.label17.AutoSize = true;
+            this.label17.Location = new System.Drawing.Point(146, 111);
+            this.label17.Name = "label17";
+            this.label17.Size = new System.Drawing.Size(15, 13);
+            this.label17.TabIndex = 20;
+            this.label17.Text = "ly";
             // 
             // label12
             // 
@@ -467,7 +503,7 @@ namespace Nova.WinForms.Gui
             this.groupBox3.Controls.Add(this.DesignResources);
             this.groupBox3.Location = new System.Drawing.Point(10, 470);
             this.groupBox3.Name = "groupBox3";
-            this.groupBox3.Size = new System.Drawing.Size(166, 115);
+            this.groupBox3.Size = new System.Drawing.Size(166, 130);
             this.groupBox3.TabIndex = 14;
             this.groupBox3.TabStop = false;
             this.groupBox3.Text = "Build Cost";
@@ -510,7 +546,7 @@ namespace Nova.WinForms.Gui
             this.groupBox1.Controls.Add(this.panel1);
             this.groupBox1.Location = new System.Drawing.Point(12, 16);
             this.groupBox1.Name = "groupBox1";
-            this.groupBox1.Size = new System.Drawing.Size(375, 591);
+            this.groupBox1.Size = new System.Drawing.Size(375, 606);
             this.groupBox1.TabIndex = 4;
             this.groupBox1.TabStop = false;
             this.groupBox1.Text = "Available Technology";
@@ -520,7 +556,7 @@ namespace Nova.WinForms.Gui
             this.groupBox7.Controls.Add(this.graph1);
             this.groupBox7.Location = new System.Drawing.Point(14, 470);
             this.groupBox7.Name = "groupBox7";
-            this.groupBox7.Size = new System.Drawing.Size(153, 115);
+            this.groupBox7.Size = new System.Drawing.Size(153, 130);
             this.groupBox7.TabIndex = 3;
             this.groupBox7.TabStop = false;
             this.groupBox7.Text = "Component Description";
@@ -534,7 +570,7 @@ namespace Nova.WinForms.Gui
             this.graph1.LineColor = System.Drawing.Color.Red;
             this.graph1.Location = new System.Drawing.Point(3, 16);
             this.graph1.Name = "graph1";
-            this.graph1.Size = new System.Drawing.Size(147, 96);
+            this.graph1.Size = new System.Drawing.Size(147, 111);
             this.graph1.TabIndex = 0;
             this.graph1.Title = null;
             this.graph1.TitleSize = 13D;
@@ -572,7 +608,7 @@ namespace Nova.WinForms.Gui
             this.groupBox5.Controls.Add(this.ComponentCost);
             this.groupBox5.Location = new System.Drawing.Point(170, 470);
             this.groupBox5.Name = "groupBox5";
-            this.groupBox5.Size = new System.Drawing.Size(166, 115);
+            this.groupBox5.Size = new System.Drawing.Size(166, 130);
             this.groupBox5.TabIndex = 1;
             this.groupBox5.TabStop = false;
             this.groupBox5.Text = "Component Build Cost";
@@ -701,7 +737,7 @@ namespace Nova.WinForms.Gui
             // ShipDesignDialog
             // 
             this.AutoScaleBaseSize = new System.Drawing.Size(5, 13);
-            this.ClientSize = new System.Drawing.Size(780, 654);
+            this.ClientSize = new System.Drawing.Size(780, 669);
             this.Controls.Add(this.groupBox1);
             this.Controls.Add(this.groupBox2);
             this.Controls.Add(this.SaveButton);

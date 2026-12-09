@@ -459,9 +459,15 @@ namespace Nova.Server.NewGame
             star.MineralConcentration.Ironium = this.homeStarDefaultMineralConcentration.Ironium;
             star.MineralConcentration.Germanium = this.homeStarDefaultMineralConcentration.Germanium;
 
-            star.ScannerType = "Scoper 150"; // TODO (priority 4) get from component list
+            // The home planet starts with the best planetary scanner the race can build (none
+            // for Alternate Reality).
+            Component scanner = empire.BestPlanetaryScanner();
+            if (scanner != null)
+            {
+                star.FitScanner(scanner);
+            }
+
             star.DefenseType = "SDI"; // TODO (priority 4) get from component list
-            star.ScanRange = 50; // TODO (priority 4) get from component list
 
             HomeStarLeftoverpointsAdjuster.Adjust(star, empire.Race);
         }

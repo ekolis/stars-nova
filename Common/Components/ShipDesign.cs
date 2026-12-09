@@ -58,9 +58,11 @@ namespace Nova.Common.Components
         // Mine layers which create different types of minefields.
         // Note we assume that there will be three types of minefields: standard, heavy and speed bump
         // and they can be distinguised by the % chance of collision. (0.3, 1.0 and 3.5 respectivly).
-        public MineLayer StandardMines = new MineLayer();
-        public MineLayer HeavyMines = new MineLayer();
-        public MineLayer SpeedBumbMines = new MineLayer();
+        // Each total starts empty: a plain MineLayer defaults to a laying rate of 50, which would
+        // give every design free mines and make other mine types refuse to add up.
+        public MineLayer StandardMines = NoMines(MineLayer.StandardHitChance);
+        public MineLayer HeavyMines = NoMines(MineLayer.HeavyHitChance);
+        public MineLayer SpeedBumbMines = NoMines(MineLayer.SpeedTrapHitChance);
 
         /// <summary>
         /// The image assigned to this ship design, which may be different from the default hull module component image. 
@@ -163,6 +165,29 @@ namespace Nova.Common.Components
                 if (Summary.Properties.ContainsKey("Fuel"))
                 {
                     return ((Fuel)Summary.Properties["Fuel"]).Capacity;
+                }
+                else
+                {
+                    return 0;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The fuel this ship makes each year, in mg: 200 for a Fuel Transport or Super-Fuel
+        /// Xport hull, 50 for each Anti-matter Generator.
+        /// </summary>
+        public int FuelGeneration
+        {
+            get
+            {
+                if (Summary.Properties.Count == 0)
+                {
+                    Update();
+                }
+                if (Summary.Properties.ContainsKey("Fuel"))
+                {
+                    return ((Fuel)Summary.Properties["Fuel"]).Generation;
                 }
                 else
                 {
@@ -386,8 +411,12 @@ namespace Nova.Common.Components
 
         /// <summary>
         /// Get if this is a starbase that can provide unlimited fuel.
-        /// TODO (priority 4) - Fuel transports can refuel too. So can ships with an anti-mater generator (IT component?).
         /// </summary>
+        /// <remarks>
+        /// Fuel transports and anti-matter generators don't fill other fleets' tanks: they make
+        /// fuel for their own fleet each year (see FuelGeneration and Fleet.GenerateFuel), and
+        /// other fleets take it through a fuel transfer.
+        /// </remarks>
         public bool CanRefuel
         {
             get
@@ -454,17 +483,75 @@ namespace Nova.Common.Components
         }
         
         /// <summary>
-        /// Get total mine laying capacity for this ship.
+        /// Get total mine laying capacity for this ship: mines of every kind laid in a year.
         /// </summary>
-        /// <remarks>
-        /// TODO (priority 6) Client code must handle heavy and speed trap mines too.
-        /// </remarks>
         public int MineCount
         {
             get
             {
+                int mines = 0;
+                foreach (MineType kind in Enum.GetValues(typeof(MineType)))
+                {
+                    mines += MinesLaidPerYear(kind);
+                }
+                return mines;
+            }
+        }
+
+        /// <summary>
+        /// The mine layers of one kind fitted to this design, added together.
+        /// </summary>
+        public MineLayer MineLayerFor(MineType kind)
+        {
+            switch (kind)
+            {
+                case MineType.Heavy:
+                    return HeavyMines;
+                case MineType.SpeedTrap:
+                    return SpeedBumbMines;
+                default:
+                    return StandardMines;
+            }
+        }
+
+        /// <summary>
+        /// How many mines of one kind this ship lays in a year: its layers' rate, times the
+        /// hull's mine-laying efficiency (the mine-layer hulls lay twice as many).
+        /// </summary>
+        public int MinesLaidPerYear(MineType kind)
+        {
+            Update();
+
+            double efficiency = 1.0;
+            if (Summary != null && Summary.Properties.ContainsKey("Mine Layer Efficiency"))
+            {
+                DoubleProperty hullEfficiency = Summary.Properties["Mine Layer Efficiency"] as DoubleProperty;
+                if (hullEfficiency != null && hullEfficiency.Value > 0)
+                {
+                    efficiency = hullEfficiency.Value;
+                }
+            }
+
+            return (int)(MineLayerFor(kind).LayerRate * efficiency);
+        }
+
+        /// <summary>
+        /// This ship's remote mining rating: its mining robots' ratings added up (a Robo-Miner
+        /// is 12). At 100% concentration a ship mines that many kT of each mineral a year.
+        /// </summary>
+        public int MiningRate
+        {
+            get
+            {
                 Update();
-                return StandardMines.LayerRate;
+
+                IntegerProperty robots = null;
+                if (Summary != null && Summary.Properties.ContainsKey("Mining Robot"))
+                {
+                    robots = Summary.Properties["Mining Robot"] as IntegerProperty;
+                }
+
+                return robots == null ? 0 : robots.Value;
             }
         }
         
@@ -476,11 +563,7 @@ namespace Nova.Common.Components
             get
             {
                 Update();
-                if (Weapons == null)
-                {
-                    return false;
-                }
-                return true;
+                return Weapons != null && Weapons.Count > 0;
             }
         }
         
@@ -543,6 +626,108 @@ namespace Nova.Common.Components
         }
 
         /// <summary>
+        /// Put the real component in each slot, found by name, and recompute the summary.
+        /// </summary>
+        /// <remarks>
+        /// A design read from XML (an orders file, or a saved command) names its fitted parts
+        /// but carries none of their properties. Until it is linked it counts as a bare hull:
+        /// no scanner, engine, weapons, cargo pods or colony module. A name with no component
+        /// keeps its placeholder.
+        /// </remarks>
+        /// <param name="allComponents">The game's components.</param>
+        public void LinkComponents(AllComponents allComponents)
+        {
+            if (Blueprint == null || !Blueprint.Properties.ContainsKey("Hull"))
+            {
+                return;
+            }
+
+            foreach (HullModule module in Hull.Modules)
+            {
+                if (module.AllocatedComponent != null && module.AllocatedComponent.Name != null)
+                {
+                    Component real = allComponents.Fetch(module.AllocatedComponent.Name);
+                    if (real != null)
+                    {
+                        module.AllocatedComponent = real;
+                    }
+                }
+            }
+
+            Update();
+        }
+
+        /// <summary>
+        /// Bring the hull's own figures up to date with the game's components, found by the
+        /// hull's name: its mass, cost, fuel, cargo, armor, dock, initiative and its other
+        /// properties. The parts fitted in its slots stay as they are. Call Update() after.
+        /// </summary>
+        /// <remarks>
+        /// A design keeps its own copy of its hull's figures (the Blueprint is saved inside
+        /// each design), while its parts are looked up by name each time a game loads. So a
+        /// hull figure corrected in components.xml reached only designs made after it.
+        /// A hull components.xml doesn't know is left alone, and so is a design built on the
+        /// game's own hull component.
+        /// </remarks>
+        /// <param name="allComponents">The game's components.</param>
+        /// <returns>True if the hull's mass, cost, fuel, cargo, armor, dock or initiative changed.</returns>
+        public bool RefreshHull(AllComponents allComponents)
+        {
+            if (Blueprint == null || !Blueprint.Properties.ContainsKey("Hull"))
+            {
+                return false;
+            }
+
+            Component real = allComponents.Fetch(Blueprint.Name);
+            if (real == null || ReferenceEquals(real, Blueprint) || !real.Properties.ContainsKey("Hull"))
+            {
+                return false;
+            }
+
+            Hull hull = (Hull)Blueprint.Properties["Hull"];
+            Hull realHull = (Hull)real.Properties["Hull"];
+
+            bool changed = Blueprint.Mass != real.Mass
+                || Blueprint.Cost.Ironium != real.Cost.Ironium
+                || Blueprint.Cost.Boranium != real.Cost.Boranium
+                || Blueprint.Cost.Germanium != real.Cost.Germanium
+                || Blueprint.Cost.Energy != real.Cost.Energy
+                || hull.FuelCapacity != realHull.FuelCapacity
+                || hull.DockCapacity != realHull.DockCapacity
+                || hull.BaseCargo != realHull.BaseCargo
+                || hull.ARMaxPop != realHull.ARMaxPop
+                || hull.ArmorStrength != realHull.ArmorStrength
+                || hull.BattleInitiative != realHull.BattleInitiative;
+
+            Blueprint.Mass = real.Mass;
+            Blueprint.Cost = new Resources(real.Cost);
+            hull.FuelCapacity = realHull.FuelCapacity;
+            hull.DockCapacity = realHull.DockCapacity;
+            hull.BaseCargo = realHull.BaseCargo;
+            hull.ARMaxPop = realHull.ARMaxPop;
+            hull.ArmorStrength = realHull.ArmorStrength;
+            hull.BattleInitiative = realHull.BattleInitiative;
+
+            // The hull's other properties (a fuel transport's fuel making, a mine layer's rate).
+            foreach (string key in new List<string>(Blueprint.Properties.Keys))
+            {
+                if (key != "Hull")
+                {
+                    Blueprint.Properties.Remove(key);
+                }
+            }
+            foreach (KeyValuePair<string, ComponentProperty> property in real.Properties)
+            {
+                if (property.Key != "Hull")
+                {
+                    Blueprint.Properties.Add(property.Key, (ComponentProperty)property.Value.Clone());
+                }
+            }
+
+            return changed;
+        }
+
+        /// <summary>
         /// The ship design object has all information that could be found from a scan
         /// of the the ship hull modules. However scanning these for a particular piece
         /// of information is inefficient. This method reorganizes the information
@@ -560,8 +745,29 @@ namespace Nova.Common.Components
                 return; // still not much of a ship.
             }
 
+            // Reset the accumulated per-design totals so that repeated Update() calls
+            // do not double-count weapons, bombs, and mines.
+            Weapons = new List<Weapon>();
+            ConventionalBombs = new Bomb(0, 0, 0, false);
+            SmartBombs = new Bomb(0, 0, 0, true);
+            StandardMines = NoMines(MineLayer.StandardHitChance);
+            HeavyMines = NoMines(MineLayer.HeavyHitChance);
+            SpeedBumbMines = NoMines(MineLayer.SpeedTrapHitChance);
+
             // Start by copying the basic properties of the hull
             Summary = new Component(Blueprint);
+
+            // The copy brings the hull's own extra properties too (the fuel transports' fuel
+            // making, the mine layers' efficiency). Take them out: they are added once below.
+            // A fuel transport's "makes 200 mg a year" used to stand in for its fuel tank
+            // (so it held 0 mg) and was then counted a second time.
+            foreach (string key in Blueprint.Properties.Keys)
+            {
+                if (key != "Hull")
+                {
+                    Summary.Properties.Remove(key);
+                }
+            }
 
             // Add those properties which are included with the hull
 
@@ -569,12 +775,9 @@ namespace Nova.Common.Components
             Summary.Properties.Add("Armor", armor);
             IntegerProperty cargo = new IntegerProperty(Hull.BaseCargo);
             Summary.Properties.Add("Cargo", cargo);
+            Fuel fuel = new Fuel(Hull.FuelCapacity, 0);
+            Summary.Properties.Add("Fuel", fuel);
 
-            if ( ! Summary.Properties.ContainsKey("Fuel"))
-            {
-                Fuel fuel = new Fuel(Hull.FuelCapacity, 0);
-                Summary.Properties.Add("Fuel", fuel);
-            }
             // Check any non Hull properties of the ShipHull
             foreach (string key in Blueprint.Properties.Keys)
             {
@@ -589,9 +792,11 @@ namespace Nova.Common.Components
             {
                 if (module.AllocatedComponent != null)
                 {
-                    // Sumarise the mass & cost
-                    Summary.Mass += module.AllocatedComponent.Mass;
-                    Summary.Cost += module.AllocatedComponent.Cost;
+                    // Summarise the mass & cost of every part in the slot. This used to count
+                    // each slot's part once, so three Mine Dispensers cost and weighed as one,
+                    // while the ship designer's own totals counted them all.
+                    Summary.Mass += module.AllocatedComponent.Mass * module.ComponentCount;
+                    Summary.Cost += module.AllocatedComponent.Cost * module.ComponentCount;
                     // Summarise the properties
                     foreach (string key in module.AllocatedComponent.Properties.Keys)
                     {
@@ -624,6 +829,7 @@ namespace Nova.Common.Components
                 case "Driver":
                 case "Fuel":
                 case "Jammer":
+                case "Mining Robot":
                 case "Movement":
                 case "Orbital Adjuster":
                 case "Radiation":
@@ -661,15 +867,15 @@ namespace Nova.Common.Components
                     MineLayer layer = property as MineLayer;
                     if (layer.HitChance == MineLayer.HeavyHitChance)
                     {
-                        HeavyMines += layer * componentCount;
+                        HeavyMines = AddMines(HeavyMines, layer, componentCount);
                     }
                     else if (layer.HitChance == MineLayer.SpeedTrapHitChance)
                     {
-                        SpeedBumbMines += layer * componentCount;
+                        SpeedBumbMines = AddMines(SpeedBumbMines, layer, componentCount);
                     }
                     else
                     {
-                        StandardMines += layer * componentCount;
+                        StandardMines = AddMines(StandardMines, layer, componentCount);
                     }
                     break;
 
@@ -699,6 +905,28 @@ namespace Nova.Common.Components
                 case "Transport Ships Only":
                     break;
             }
+        }
+
+        /// <summary>
+        /// An empty mine-layer total for one kind of mine: laying rate 0.
+        /// </summary>
+        /// <param name="hitChance">The hit chance that identifies the kind of mine.</param>
+        private static MineLayer NoMines(double hitChance)
+        {
+            return new MineLayer { LayerRate = 0, HitChance = hitChance };
+        }
+
+        /// <summary>
+        /// Add a stack of mine layers to a running total of the same kind of mine.
+        /// </summary>
+        /// <remarks>
+        /// The first layer added supplies the mine stats (safe speed, damage); after that only
+        /// the laying rates add up, as MineLayer's + operator does.
+        /// </remarks>
+        private static MineLayer AddMines(MineLayer total, MineLayer layer, int componentCount)
+        {
+            MineLayer stack = layer * componentCount;
+            return total.LayerRate == 0 ? stack : total + stack;
         }
         
         

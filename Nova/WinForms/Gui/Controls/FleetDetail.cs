@@ -24,6 +24,7 @@ namespace Nova.WinForms.Gui
 {
     using System;
     using System.Collections.Generic;
+    using System.Linq;
     using System.Windows.Forms;
 
     using Nova.Client;
@@ -103,43 +104,7 @@ namespace Nova.WinForms.Gui
             {
                 int index = wayPoints.SelectedIndices[0];
 
-                Waypoint editedWaypoint = new Waypoint();
-
-                editedWaypoint.Destination = selectedFleet.Waypoints[index].Destination;
-                editedWaypoint.Position = selectedFleet.Waypoints[index].Position;
-                editedWaypoint.Task = selectedFleet.Waypoints[index].Task;
-
-                editedWaypoint.WarpFactor = warpFactor.Value;
-
-                WaypointCommand command = new WaypointCommand(CommandMode.Edit, editedWaypoint, selectedFleet.Key, index);
-
-                // Minimizing clutter. If the last command (at all) was a speed/task change for this same waypoint,
-                // then just use that instead of adding a potentialy huge pile of speed edits.
-
-                if (commands.Count > 0)
-                {
-                    ICommand lastCommand = commands.Peek();
-
-                    // Make sure it's the same waypoint except for speed/task, and that it's not a freshly added
-                    // waypoint.
-                    if (lastCommand is WaypointCommand && (lastCommand as WaypointCommand).Waypoint != null)
-                    {
-                        if ((lastCommand as WaypointCommand).Waypoint.Destination == editedWaypoint.Destination &&
-                            (lastCommand as WaypointCommand).Waypoint.Position == editedWaypoint.Position &&
-                            (lastCommand as WaypointCommand).Mode != CommandMode.Add)
-                        {
-                            // Discard it.
-                            commands.Pop();
-                        }
-                    }
-                }
-
-                commands.Push(command);
-
-                if (command.IsValid(empireState))
-                {
-                    command.ApplyToState(empireState);
-                }
+                WaypointEdit.SetWarp(commands, empireState, selectedFleet, index, warpFactor.Value);
 
                 DisplayLegDetails(index);
             }
@@ -258,57 +223,26 @@ namespace Nova.WinForms.Gui
         }
 
         /// <Summary>
-        /// If a waypoint task changes, and a waypoint is selected, change the task at
-        /// that waypoint.
+        /// The player picked a task in the Waypoint Task box: give it to the selected waypoint.
         /// </Summary>
+        /// <remarks>
+        /// Wired to SelectionChangeCommitted, which only the player's own choice raises, so
+        /// showing a waypoint's task in the box (DisplayLegDetails) gives no order. (Nothing
+        /// was wired to this before, and the box sat below the bottom of the panel.)
+        /// </remarks>
         /// <param name="sender">The source of the event.</param>
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void WaypointTaskChanged(object sender, EventArgs e)
         {
-            if (wayPoints.SelectedItems.Count <= 0)
+            // SelectedItem, not Text: the box's Text may not have caught up yet in this event.
+            string taskName = WaypointTasks.SelectedItem as string;
+
+            if (taskName == null || selectedFleet == null || wayPoints.SelectedItems.Count <= 0)
             {
                 return;
             }
 
-            int index = wayPoints.SelectedIndices[0];
-
-            Waypoint waypoint = selectedFleet.Waypoints[index];
-
-            Waypoint editedWaypoint = new Waypoint();
-
-            editedWaypoint.Destination = selectedFleet.Waypoints[index].Destination;
-            editedWaypoint.Position = selectedFleet.Waypoints[index].Position;
-            editedWaypoint.WarpFactor = selectedFleet.Waypoints[index].WarpFactor;
-
-            editedWaypoint.LoadTask(WaypointTasks.Text, null);
-
-            WaypointCommand command = new WaypointCommand(CommandMode.Edit, editedWaypoint, selectedFleet.Key, index);
-
-            // Minimizing clutter. If the last command was a speed/task change for this same waypoint,
-            // then just use that instead of adding a potentialy huge pile of task edits.
-            if (commands.Count > 0)
-            {
-                ICommand lastCommand = commands.Peek();
-
-                // Make sure it's the same waypoint except for speed/task, and that it's not a freshly added
-                // waypoint.
-                if (lastCommand is WaypointCommand && (lastCommand as WaypointCommand).Waypoint != null)
-                {
-                    if ((lastCommand as WaypointCommand).Waypoint.Destination == editedWaypoint.Destination &&
-                        (lastCommand as WaypointCommand).Waypoint.Position == editedWaypoint.Position &&
-                        (lastCommand as WaypointCommand).Mode != CommandMode.Add)
-                    {
-                        // Discard it.
-                        commands.Pop();
-                    }
-                }
-            }
-            commands.Push(command);
-
-            if (command.IsValid(empireState))
-            {
-                command.ApplyToState(empireState);
-            }
+            WaypointEdit.SetTask(commands, empireState, selectedFleet, wayPoints.SelectedIndices[0], taskName);
         }
 
         /// <Summary>
@@ -328,20 +262,7 @@ namespace Nova.WinForms.Gui
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void NextFleet_Click(object sender, System.EventArgs e)
         {
-            if (empireState.OwnedFleets.Count == 1)
-            {
-                previousFleet.Enabled = false;
-                nextFleet.Enabled = false;
-                return;
-            }
-
-            previousFleet.Enabled = true;
-            nextFleet.Enabled = true;
-
-            selectedFleet = empireState.OwnedFleets.GetNext(empireState.OwnedFleets[selectedFleet.Key]);
-
-            // Signal the change.
-            OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
+            ShowNeighbouringFleet(+1);
         }
 
 
@@ -352,7 +273,23 @@ namespace Nova.WinForms.Gui
         /// <param name="e">A <see cref="EventArgs"/> that contains the event data.</param>
         private void PreviousFleet_Click(object sender, EventArgs e)
         {
-            if (empireState.OwnedFleets.Count == 1)
+            ShowNeighbouringFleet(-1);
+        }
+
+        /// <Summary>
+        /// Show the next (+1) or previous (-1) owned fleet.
+        /// </Summary>
+        /// <remarks>
+        /// The fleet on show may no longer be owned (a merge or split can just have removed
+        /// it), so it is not looked up in OwnedFleets by key: FleetList finds a neighbour
+        /// for it either way.
+        /// </remarks>
+        private void ShowNeighbouringFleet(int direction)
+        {
+            FleetList fleets = empireState.OwnedFleets;
+            bool showingOwnedFleet = selectedFleet != null && fleets.ContainsKey(selectedFleet.Key);
+
+            if (fleets.Count == 0 || (showingOwnedFleet && fleets.Count == 1))
             {
                 previousFleet.Enabled = false;
                 nextFleet.Enabled = false;
@@ -362,7 +299,14 @@ namespace Nova.WinForms.Gui
             previousFleet.Enabled = true;
             nextFleet.Enabled = true;
 
-            selectedFleet = empireState.OwnedFleets.GetPrevious(empireState.OwnedFleets[selectedFleet.Key]);
+            if (selectedFleet == null)
+            {
+                selectedFleet = fleets.Values.First();
+            }
+            else
+            {
+                selectedFleet = direction > 0 ? fleets.GetNext(selectedFleet) : fleets.GetPrevious(selectedFleet);
+            }
 
             // Signal the change.
             OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
@@ -377,7 +321,10 @@ namespace Nova.WinForms.Gui
         {
             Waypoint thisWaypoint = selectedFleet.Waypoints[index];
 
-            WaypointTasks.Text = thisWaypoint.Task.Name;
+            // Show the waypoint's task. One the box doesn't offer (Load Cargo, say) shows blank,
+            // where setting Text used to leave the last waypoint's task on show.
+            string taskName = thisWaypoint.Task == null ? "None" : thisWaypoint.Task.Name;
+            WaypointTasks.SelectedIndex = WaypointTasks.FindStringExact(taskName);
 
             if (selectedFleet.Waypoints.Count == 1)
             {
@@ -460,7 +407,7 @@ namespace Nova.WinForms.Gui
             else
             {
                 previousFleet.Enabled = false;
-                previousFleet.Enabled = false;
+                nextFleet.Enabled = false;
             }
 
             groupFleetSelection.Text = "Fleet " + selectedFleet.Name;
@@ -583,6 +530,13 @@ namespace Nova.WinForms.Gui
         private void ButtonGotoFleet_Click(object sender, EventArgs e)
         {
             Fleet newFleet = GetSelectedFleetAtLocation();
+            if (newFleet == null)
+            {
+                return;
+            }
+
+            // Switch to the fleet picked in "Other fleets at this location".
+            selectedFleet = newFleet;
 
             // Inform of the selection change to all listening objects.
             OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
@@ -691,76 +645,61 @@ namespace Nova.WinForms.Gui
 
                 if (splitFleet.ShowDialog() == DialogResult.OK)
                 {
-                    int index = wayPoints.SelectedIndices[0];
-                    Waypoint waypoint = new Waypoint(selectedFleet.Waypoints[index]);
-
-                    waypoint.Task = new SplitMergeTask(
+                    SplitMergeTask task = new SplitMergeTask(
                         splitFleet.SourceComposition,
                         splitFleet.OtherComposition,
                         (otherFleet == null) ? 0 : otherFleet.Key);
 
-                    WaypointCommand command = new WaypointCommand(CommandMode.Add, selectedFleet.Key, index);
-                    command.Waypoint = waypoint;
+                    // A split names its new fleet now, so the server makes the same one and
+                    // any orders given to it this turn reach it.
+                    long newFleetKey = (otherFleet == null) ? empireState.GetNextFleetKey() : 0;
+                    SplitMergeCommand command = new SplitMergeCommand(selectedFleet.Key, task, newFleetKey);
 
                     if (command.IsValid(empireState))
                     {
                         commands.Push(command);
 
+                        // Splits and merges happen at once. The server does the same again when
+                        // it reads the orders, before any fleet moves. (They used to be waypoint
+                        // tasks, added to the end of the fleet's route.)
                         command.ApplyToState(empireState);
-                        // Also perform it here, to update client state for manual split/merge.
-                        if (command.Waypoint.Task.IsValid(selectedFleet, otherFleet, empireState, empireState))
-                        {
-                            command.Waypoint.Task.Perform(selectedFleet, otherFleet, empireState, empireState);
-
-                            // Now clean and remove empty fleets and update remaining ones
-                            // This is done to update the Client State visuals only, the server
-                            // will handle this "for real".
-
-                            // Check if original fleet was wiped.
-                            if (selectedFleet.Composition.Count == 0)
-                            {
-                                empireState.RemoveFleet(selectedFleet);
-                            }
-                            else
-                            {
-                                empireState.AddOrUpdateFleet(selectedFleet);
-                            }
-
-                            // If this was a merge, update old fleet.
-                            if (otherFleet != null)
-                            {
-                                if (otherFleet.Composition.Count == 0)
-                                {
-                                    empireState.RemoveFleet(otherFleet);
-                                }
-                                else
-                                {
-                                    empireState.AddOrUpdateFleet(otherFleet);
-                                }
-                            }
-
-                            // otherFleet won't come out modified in the case
-                            // of a split, so check the fleet Limbo.
-                            foreach (Fleet newFleet in empireState.TemporaryFleets)
-                            {
-                                if (newFleet.Composition.Count == 0)
-                                {
-                                    empireState.RemoveFleet(newFleet);
-                                }
-                                else
-                                {
-                                    empireState.AddOrUpdateFleet(newFleet);
-                                }
-                            }
-                        }
                     }
 
-                    selectedFleet = (otherFleet == null) ? selectedFleet : otherFleet;
+                    // Stay on a fleet that still exists. This used to switch to otherFleet after
+                    // every merge, so the panel could show a fleet that had just been removed (and
+                    // Next/Previous then crashed looking it up). Either side can end up empty.
+                    if (!empireState.OwnedFleets.ContainsKey(selectedFleet.Key))
+                    {
+                        selectedFleet = SurvivingFleet(otherFleet, newFleetKey) ?? selectedFleet;
+                    }
                 }
 
                 // Signal the change.
                 OnFleetSelectionChanged(new SelectionArgs(selectedFleet));
             }
+        }
+
+        /// <summary>
+        /// After a split or merge, find a fleet to show in place of one that was emptied:
+        /// the other fleet of a merge, or the new fleet of a split, if it is still owned.
+        /// </summary>
+        /// <param name="otherFleet">The other fleet of a merge (null for a split).</param>
+        /// <param name="newFleetKey">The new fleet's key for a split (0 for a merge).</param>
+        /// <returns>A fleet that is still owned, or null if there is none.</returns>
+        private Fleet SurvivingFleet(Fleet otherFleet, long newFleetKey)
+        {
+            if (otherFleet != null && empireState.OwnedFleets.ContainsKey(otherFleet.Key))
+            {
+                return otherFleet;
+            }
+
+            Fleet newFleet;
+            if (newFleetKey != 0 && empireState.OwnedFleets.TryGetValue(newFleetKey, out newFleet))
+            {
+                return newFleet;
+            }
+
+            return null;
         }
 
         private void ButtonCargoXfer_Click(object sender, EventArgs e)
@@ -773,10 +712,10 @@ namespace Nova.WinForms.Gui
                     dia.SetFleets(selectedFleet, other);
                     if (dia.ShowDialog() == DialogResult.OK)
                     {
-                        selectedFleet.Cargo = dia.LeftCargo;
-                        selectedFleet.FuelAvailable = dia.LeftFuel;
-                        other.Cargo = dia.RightCargo;
-                        other.FuelAvailable = dia.RightFuel;
+                        // An order, made at once here and again by the server as it reads the
+                        // orders. This used to change the two fleets here only, so the server
+                        // never heard of it and the next turn put the cargo back.
+                        CargoTransferCommand.OrderBetweenFleets(commands, empireState, selectedFleet, other, dia.LeftCargo, dia.LeftFuel);
 
                         UpdateCargoMeters();
                         Invalidate();

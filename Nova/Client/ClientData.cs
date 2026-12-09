@@ -71,8 +71,7 @@ namespace Nova.Client
         public ClientData(XmlDocument xmldoc)
         {            
             XmlNode xmlnode = xmldoc.DocumentElement;
-            XmlNode textNode;
-            
+
             while (xmlnode != null)
             {
                 try
@@ -91,18 +90,10 @@ namespace Nova.Client
                             break;
                             
                         case "commands":
-                            textNode = xmlnode.FirstChild;
-                            while (textNode != null)
-                            {
-                                switch (textNode.Attributes["Type"].Value.ToString().ToLower())
-                                {
-                                    case "research":
-                                        Commands.Push(new ResearchCommand(textNode));
-                                    break;                                        
-                                }
-                                textNode = textNode.NextSibling;
-                            }
-                            break;                       
+                            // Every kind of order (this used to restore Research only, so
+                            // reopening a game lost the rest of the turn's orders).
+                            Commands = CommandStack.FromXml(xmlnode);
+                            break;
                         
                         case "message":
                             Messages.Add(new Message(xmlnode));
@@ -454,14 +445,8 @@ namespace Nova.Client
                 // Empire Data
                 xmlelClientState.AppendChild(EmpireState.ToXml(xmldoc));
                 
-                // Commands. This places the first command at the bottom of the list, and the newset
-                // at the top.
-                XmlElement xmlelCommands = xmldoc.CreateElement("Commands");
-                foreach (ICommand command in Commands)
-                {
-                    xmlelCommands.AppendChild(command.ToXml(xmldoc));
-                }
-                xmlelClientState.AppendChild(xmlelCommands);                              
+                // Commands, newest first (CommandStack.FromXml reads them back).
+                xmlelClientState.AppendChild(CommandStack.ToXml(xmldoc, Commands));
                 
                 // Messages
                 foreach (Nova.Common.Message message in Messages)

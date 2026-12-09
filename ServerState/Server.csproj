@@ -10,7 +10,7 @@
     <AppDesignerFolder>Properties</AppDesignerFolder>
     <RootNamespace>Nova.Server</RootNamespace>
     <AssemblyName>Nova.Server</AssemblyName>
-    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <TargetFrameworkVersion>v4.8.1</TargetFrameworkVersion>
     <FileAlignment>512</FileAlignment>
     <FileUpgradeFlags>
     </FileUpgradeFlags>
@@ -125,6 +125,10 @@
     <Compile Include="Properties\AssemblyInfo.cs" />
     <Compile Include="TurnSteps\BombingStep.cs" />
     <Compile Include="TurnSteps\FirstStep.cs" />
+    <Compile Include="TurnSteps\FreighterGrowthStep.cs" />
+    <Compile Include="TurnSteps\MineLayingStep.cs" />
+    <Compile Include="TurnSteps\RemoteMiningStep.cs" />
+    <Compile Include="TurnSteps\MinefieldDecayStep.cs" />
     <Compile Include="TurnSteps\ScrapFleetStep.cs" />
     <Compile Include="TurnSteps\StarUpdateStep.cs" />
     <Compile Include="VictoryCheck.cs" />

@@ -122,19 +122,32 @@ namespace Nova.Common.Waypoints
             }
         }
 
+        /// <summary>
+        /// Set the task from its name: a save file's element name ("ColoniseTask", with the
+        /// node to read it from) or the Waypoint Task box's ("Colonise", "Lay Mines").
+        /// </summary>
+        /// <param name="taskName">The task's name.</param>
+        /// <param name="node">The task's XML, or null for a fresh task.</param>
+        /// <returns>The task set; NoTask for a name it doesn't know.</returns>
         public IWaypointTask LoadTask(string taskName, XmlNode node)
         {
+            // Strings don't change in place: this used to call Replace and drop the result,
+            // so "Lay Mines" and "Unload Cargo" from the box loaded as no task at all.
+            taskName = taskName.Replace(" ", string.Empty);
+
             if (!taskName.Contains("Task"))
             {
                 taskName += "Task";
             }
-            
-            taskName.Replace(" ", "");
-            
+
             switch (taskName.ToLower())
             {
                 case "cargotask":
                     Task = new CargoTask(node);
+                    break;
+                case "unloadcargotask":
+                    // The box's "Unload Cargo": an unload with no amounts set unloads everything.
+                    Task = new CargoTask();
                     break;
                 case "colonisetask":
                     Task = new ColoniseTask(node);
@@ -144,6 +157,9 @@ namespace Nova.Common.Waypoints
                     break;
                 case "layminestask":
                     Task = new LayMinesTask(node);
+                    break;
+                case "remoteminingtask":
+                    Task = new RemoteMiningTask(node);
                     break;
                 case "scraptask":
                     Task = new ScrapTask(node);

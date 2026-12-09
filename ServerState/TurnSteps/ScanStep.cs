@@ -27,6 +27,7 @@ namespace Nova.Server.TurnSteps
     
     using Nova.Common;
     using Nova.Common.Components;
+    using Nova.Common.Waypoints;
     
     /// <summary>
     /// This step updates intel with scanning information.
@@ -96,20 +97,18 @@ namespace Nova.Server.TurnSteps
         {
             foreach (Mappable scanner in empire.IterateAllMappables())
             {
-                int scanRange = 0;
-                int penScanRange = 0;
+                // The ranges with the race's traits applied (No Advanced Scanners, an
+                // Alternate Reality planet's starbase), as the client's circles draw them.
+                int scanRange = empire.NormalScanRange(scanner);
+                int penScanRange = empire.PenetratingScanRange(scanner);
                 
-                //Do some self scanning (Update reports) and set ranges..
+                //Do some self scanning (Update reports)..
                 if (scanner is Star)
                 {
-                    scanRange = (scanner as Star).ScanRange;
-                    penScanRange = (scanner as Star).ScanRange; // TODO:(priority 6) Planetary Pen-Scan not implemented yet.
                     empire.StarReports[scanner.Name].Update(scanner as Star, ScanLevel.Owned, serverState.TurnYear);    
                 }
                 else
                 {
-                    scanRange = (scanner as Fleet).ScanRange;
-                    penScanRange = (scanner as Fleet).PenScanRange;
                     empire.FleetReports[scanner.Key].Update(scanner as Fleet, ScanLevel.Owned, empire.TurnYear);    
                 }
                 
@@ -156,6 +155,14 @@ namespace Nova.Server.TurnSteps
                         else
                         {
                             empire.StarReports.Add(scanned.Name, (scanned as Star).GenerateReport(scanLevel, serverState.TurnYear));
+                        }
+
+                        // An empire remote mining an uninhabited planet may load its minerals,
+                        // so it sees them. Every update rewrites the whole report, so after
+                        // each one, whichever scanner it came from.
+                        if (star.Owner == Global.Nobody && RemoteMiningTask.MayLoadAt(empire, star))
+                        {
+                            empire.StarReports[scanned.Name].ResourcesOnHand = new Resources(star.ResourcesOnHand);
                         }
                     }
                     else // scanned is Fleet

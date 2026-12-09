@@ -35,18 +35,18 @@ namespace Nova.Tests.UnitTests
         [SetUp]
         public void Init()
         {
-            race.RadiationTolerance.Immune = false;
-            race.TemperatureTolerance.Immune = false;
-            race.GravityTolerance.Immune = false;
-            race.Traits.Remove("TT");
+            // Recreate the race and star before each test so that mutable state
+            // (tolerances, primary trait, LRTs, growth rate) does not leak between
+            // tests in this shared fixture.
+            race = new Race();
+            star = new Star();
         }
 
         /// <summary>
         /// Test population growth for a negative hab planet.
         /// </summary>
-        /// <returns>The amount of popluation added (may be negative).</returns>
         [Test]
-        public double NegativeHabPopGrowth()
+        public void NegativeHabPopGrowth()
         {
             // setup the star
             star.Colonists = 100000;
@@ -64,12 +64,11 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(-1500, growth);
 
-            return growth;
         }
 
         // Tests for population growth
         [Test]
-        public int LowPopGrowth()
+        public void LowPopGrowth()
         {
             // setup the star
             star.Colonists = 100000;
@@ -86,11 +85,10 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(10000, growth);
 
-            return growth;
         }
 
         [Test]
-        public int CrowdingPopGrowth()
+        public void CrowdingPopGrowth()
         {
             // setup the star
             star.Colonists = 500000;
@@ -108,11 +106,53 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(22200, growth);
 
-            return growth;
+        }
+
+        /// <summary>
+        /// Hyper Expansion races grow at twice their chosen rate (and have half the
+        /// maximum population). Regression test: CalculateGrowth used to look for a trait
+        /// named "HyperExpansion", which never matches because traits are stored by code.
+        /// </summary>
+        [Test]
+        public void HyperExpansionDoublesGrowth()
+        {
+            star.Colonists = 100000;
+            star.Gravity = 50;
+            star.Radiation = 50;
+            star.Temperature = 50;
+
+            race.GrowthRate = 10; // 10% growth, doubled to 20% by HE
+            race.Traits.SetPrimary("HE");
+
+            // HE max population is 500,000, so 100,000 colonists is 20% full: no crowding yet.
+            int growth = star.CalculateGrowth(race);
+
+            Assert.AreEqual(20000, growth);
+        }
+
+        /// <summary>
+        /// A planet at exactly 25% capacity must still grow. Regression test: the low-pop
+        /// branch tested capacity &lt; 0.25 and the crowding branch &gt; 0.25, so exactly
+        /// 0.25 matched neither and growth came out as zero.
+        /// </summary>
+        [Test]
+        public void QuarterFullPopGrowth()
+        {
+            star.Colonists = 250000;
+            star.Gravity = 50;
+            star.Radiation = 50;
+            star.Temperature = 50;
+
+            race.GrowthRate = 10; // 10% growth
+            race.Traits.SetPrimary("SS"); // avoid the JoAT and HE complications
+
+            int growth = star.CalculateGrowth(race);
+
+            Assert.AreEqual(25000, growth);
         }
 
         [Test]
-        public int MaxPopGrowth()
+        public void MaxPopGrowth()
         {
             // setup the star
             star.Colonists = 1000000;
@@ -130,11 +170,10 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(0, growth);
 
-            return growth;
         }
 
         [Test]
-        public int OvercrowdedPopGrowth()
+        public void OvercrowdedPopGrowth()
         {
             // setup the star
             star.Colonists = 1500000;
@@ -152,11 +191,10 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(-30000, growth);
 
-            return growth;
         }
 
         [Test]
-        public int VeryOvercrowdedPopGrowth()
+        public void VeryOvercrowdedPopGrowth()
         {
             // setup the star
             star.Colonists = 5000000;
@@ -174,7 +212,6 @@ namespace Nova.Tests.UnitTests
             // check the growth
             Assert.AreEqual(-600000, growth);
 
-            return growth;
         }
 
         [Test]
@@ -239,7 +276,7 @@ namespace Nova.Tests.UnitTests
         }
 
         [Test]
-        public void HabitalValue_n90()
+        public void HabitalValue_TTDoesNotIncreaseMalus()
         {
             star.Radiation = 1;
             star.Gravity = 1;
@@ -252,7 +289,10 @@ namespace Nova.Tests.UnitTests
             race.GravityTolerance.MaximumValue = 70;
             race.GravityTolerance.MinimumValue = 60;
             habitalValue = race.HabValue(star);
-            Assert.AreEqual(-0.90, habitalValue);
+
+            // TT (Total Terraforming) must NOT increase the out-of-range penalty: the
+            // original binary caps each axis at 15, so the maximum negative value is -45%.
+            Assert.AreEqual(-0.45, habitalValue);
         }
 
         [Test]

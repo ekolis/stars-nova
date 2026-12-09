@@ -46,21 +46,26 @@ namespace Nova.Server.TurnSteps
             manufacture = new Manufacture(serverState);
             
             foreach (Star star in serverState.AllStars.Values)
-            {                
+            {
+                // Resources recovered by Ultimate Recycling this year (ScrapTask).
+                int scrapped = star.ScrappedResources;
+                star.ScrappedResources = 0;
+
                 if (star.Owner == Global.Nobody || star.Colonists == 0)
                 {
                     continue;
                 }
-                
+
                 star.UpdateMinerals();
-                
+
                 // According to the allocated budget submited, update star resources.
                 // Note that this sets the allocation for research to zero for all stars
                 // which have "contribute only leftover resources to research". This
                 // makes those stars be handled after manufacturing.
                 star.UpdateResearch(serverState.AllEmpires[star.Owner].ResearchBudget);
                 star.UpdateResources();
-                
+                star.ResourcesOnHand.Energy += scrapped;
+
                 ContributeAllocatedResearch(star);
                 
                 int initialPopulation = star.Colonists;
@@ -85,8 +90,52 @@ namespace Nova.Server.TurnSteps
                 star.UpdateResearch(serverState.AllEmpires[star.Owner].ResearchBudget);
                 star.UpdateResources();
             }
+
+            RefitPlanetaryScanners();
         }
-        
+
+        /// <summary>
+        /// Give every planet that has a scanner its owner's best planetary scanner, as in
+        /// Stars!. Done each year, after research, so a newly researched scanner takes over at
+        /// once and a game saved with a stale range puts itself right.
+        /// </summary>
+        private void RefitPlanetaryScanners()
+        {
+            foreach (Star star in serverState.AllStars.Values)
+            {
+                if (star.Owner == Global.Nobody || !star.HasScanner)
+                {
+                    continue;
+                }
+
+                // Before this was fixed, researching a planetary scanner renamed the scanner on
+                // every planet, those without one too. Every planetary scanner reaches 50 ly
+                // or more, so a named scanner with no range is one of those: it has none.
+                if (star.ScanRange == 0)
+                {
+                    star.ScannerType = "None";
+                    continue;
+                }
+
+                EmpireData owner = serverState.AllEmpires[star.Owner];
+                Component best = owner.BestPlanetaryScanner();
+                if (best != null)
+                {
+                    star.FitScanner(best);
+                }
+                else if (owner.Race.HasTrait("AR"))
+                {
+                    // Alternate Reality can't have a planetary scanner; its planets scan by
+                    // their starbases (EmpireData.NormalScanRange). An AR homeworld from a
+                    // game started before this was fixed still has the "Scoper 150" every
+                    // homeworld was given, at 50 ly: take it away.
+                    star.ScannerType = "None";
+                    star.ScanRange = 0;
+                    star.PenScanRange = 0;
+                }
+            }
+        }
+
         /// <summary>
         /// Contributes allocated research from the star.
         /// </summary>
@@ -206,22 +255,18 @@ namespace Nova.Server.TurnSteps
                     empire.AvailableComponents.Add(component);                    
                     Message newComponentMessage = null;
                     
-                    if (component.Properties.ContainsKey("Scanner") && component.Type == ItemType.PlanetaryInstallations)
+                    if (component.Properties.ContainsKey("Scanner") &&
+                        component.Type == ItemType.PlanetaryInstallations &&
+                        RaceComponents.IsAvailableTo(component, empire.Race))
                     {
+                        // RefitPlanetaryScanners fits it, once the year's research is done.
+                        // (This used to rename the scanner only, leaving its range as it was,
+                        // and it gave one to planets that had none.)
                         newComponentMessage = new Message(
                             empire.Id,
-                            "All existing planetary scanners has been replaced by " + component.Name + " " + component.Type,
+                            "All existing planetary scanners have been replaced by " + component.Name + " " + component.Type,
                             "NewComponentMessage",
                             null);
-                        
-                        foreach (Star star in empire.OwnedStars.Values)
-                        {
-                            if (star.Owner == empire.Id &&
-                                star.ScannerType != string.Empty)
-                            {
-                                star.ScannerType = component.Name;
-                            }
-                        }
                     }
                     else
                     {

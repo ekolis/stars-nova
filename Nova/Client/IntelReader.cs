@@ -30,6 +30,7 @@ namespace Nova.Client
     using System.Xml.Serialization;
 
     using Nova.Common;
+    using Nova.Common.Commands;
     using Nova.Common.Components;
     using Nova.Common.DataStructures;
 
@@ -86,8 +87,15 @@ namespace Nova.Client
                         {
                             clientState.GameFolder = Path.GetDirectoryName(turnFileName);
                             clientState.Restore();
+
+                            // Saved orders for this same turn are from a game closed and reopened
+                            // before the turn was generated: they are re-applied below. Orders
+                            // saved in an earlier turn have been sent already.
+                            bool savedThisTurn = clientState.EmpireState.TurnYear == newIntel.EmpireState.TurnYear;
+
                             clientState.InputTurn = newIntel;
                             ProcessIntel();
+                            CommandStack.Reapply(clientState.Commands, clientState.EmpireState, savedThisTurn);
                         }
                         else
                         {

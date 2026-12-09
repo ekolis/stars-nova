@@ -74,71 +74,105 @@ namespace Nova.Common.Waypoints
         /// <param name="fleet"></param>
         /// <param name="star"></param>
         /// <remarks>
-        /// The minerals depositied are:
-        /// 
-        /// Colonisation                        - 75% (Handled in ColoniseWorkerTask)
-        /// Scrap at a starbase                 - 80%
-        /// Scrap at a planet without a stabase - 33%
-        /// Scrap in space                      - 0%
+        /// As in Stars! (FreeStars Rules::ScrapRecover and ScrapResource), the planet gets
+        /// back this share of the minerals that built the whole fleet:
         ///
-        /// If the secondary trait Ulitmate Recycling has been selected when you scrap a
-        /// fleet at a starbase, you recover 90% of the minerals and 70% of the
-        /// resources used to produce the fleet. The resources are available or use the
-        /// next year. Scrapping at a planet gives you 45% of the minerals and 35% of
-        /// the resources.These resources are not strictly additive.
+        /// Colonisation                         - 75% (ColoniseTask)
+        /// Scrap at a planet with a starbase    - 80%, or 90% if its owner has Ultimate Recycling
+        /// Scrap at a planet without a starbase - a third, or 45% with Ultimate Recycling
+        /// Scrap in space                       - a third, left as salvage (not done yet: Nova
+        ///                                        has no salvage, so the fleet stays)
+        ///
+        /// With Ultimate Recycling the planet also gets 70% (with a starbase) or 35% of the
+        /// resources, for that year's production. Anything aboard is unloaded too:
+        /// minerals always, colonists only onto the fleet owner's own planet.
+        ///
+        /// This used to give back the full cost, resources included, of one ship per design.
+        /// None of the percentages were applied, and the fleet owner's traits were checked.
         /// </remarks>
         public bool Perform(Fleet fleet, Mappable target, EmpireData sender, EmpireData receiver = null)
         {
-            Message message = new Message();
-            Messages.Add(message);
-            message.Audience = fleet.Owner;
-            message.Text = fleet.Name + " has been scrapped";
-
-            double amount = 0;
-            double resources = 0;
-
             if (fleet.InOrbit == null || target == null || !(target is Star))
             {
                 // TODO (priority 4) - create a scrap packet in space
                 return false;
             }
-            else
-            {
-                Star star = (Star)target;
-                
-                if (sender.Race.HasTrait("UR"))
-                {
-                    if (star.Starbase != null)
-                    {
-                        amount = 90;
-                        resources = 70;
-                    }
-                    else
-                    {
-                        amount = 45;
-                    }
-                }
-                else
-                {
-                    if (star.Starbase != null)
-                    {
-                        amount = 80;
-                    }
-                    else
-                    {
-                        amount = 33;
-                    }
-                }
 
-                double totalResources = fleet.TotalCost.Energy * resources/100;
-                Resources returned = fleet.TotalCost;
-                returned *= amount/100;
-                fleet.TotalCost.Energy = (int)totalResources;
-                star.ResourcesOnHand += fleet.TotalCost;
+            Star star = (Star)target;
+
+            // Ultimate Recycling is the planet owner's trait, as in FreeStars.
+            EmpireData planetOwner = receiver;
+            if (planetOwner == null && sender != null && sender.Id == star.Owner)
+            {
+                planetOwner = sender;
             }
-            
+
+            Resources cost = fleet.TotalCost;
+            Resources minerals = MineralsBack(cost, MineralShare(star, planetOwner)) + fleet.Cargo.ToResource();
+            int resources = (int)(cost.Energy * ResourceShare(star, planetOwner));
+
+            star.ResourcesOnHand += minerals;
+            star.ScrappedResources += resources;
+            if (star.Owner == fleet.Owner)
+            {
+                star.Colonists += fleet.Cargo.ColonistNumbers;
+            }
+
+            Message message = new Message();
+            Messages.Add(message);
+            message.Audience = fleet.Owner;
+            message.Text = fleet.Name + " has been scrapped at " + star.Name + ", recovering "
+                + (minerals.Ironium + minerals.Boranium + minerals.Germanium) + " kT of minerals"
+                + (resources > 0 ? " and " + resources + " resources" : string.Empty) + ".";
+
+            fleet.Cargo.Clear();
             fleet.Composition.Clear(); // disapear the ships. The (now empty) fleet will be cleaned up latter.
             return true;
+        }
+
+        /// <summary>
+        /// The share of a scrapped fleet's minerals that a planet gets back.
+        /// </summary>
+        /// <param name="star">The planet the fleet is scrapped at.</param>
+        /// <param name="planetOwner">The planet's owner, or null if it has none.</param>
+        public static double MineralShare(Star star, EmpireData planetOwner)
+        {
+            bool ultimateRecycling = planetOwner != null && planetOwner.Race.HasTrait("UR");
+            if (star.Starbase != null)
+            {
+                return ultimateRecycling ? 0.9 : 0.8;
+            }
+
+            return ultimateRecycling ? 0.45 : 1.0 / 3.0;
+        }
+
+        /// <summary>
+        /// The share of a scrapped fleet's resources that a planet gets back: none, unless its
+        /// owner has Ultimate Recycling.
+        /// </summary>
+        /// <param name="star">The planet the fleet is scrapped at.</param>
+        /// <param name="planetOwner">The planet's owner, or null if it has none.</param>
+        public static double ResourceShare(Star star, EmpireData planetOwner)
+        {
+            if (planetOwner == null || !planetOwner.Race.HasTrait("UR"))
+            {
+                return 0;
+            }
+
+            return star.Starbase != null ? 0.7 : 0.35;
+        }
+
+        /// <summary>
+        /// The minerals in a cost, each kind times a share and rounded to the nearest kT.
+        /// No resources.
+        /// </summary>
+        public static Resources MineralsBack(Resources cost, double share)
+        {
+            return new Resources(
+                (int)((cost.Ironium * share) + 0.5),
+                (int)((cost.Boranium * share) + 0.5),
+                (int)((cost.Germanium * share) + 0.5),
+                0);
         }
         
         public XmlElement ToXml(XmlDocument xmldoc)

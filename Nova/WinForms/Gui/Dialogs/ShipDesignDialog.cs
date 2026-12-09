@@ -342,11 +342,35 @@ namespace Nova.WinForms.Gui
             ShipArmor.Text = armor.ToString(System.Globalization.CultureInfo.InvariantCulture);
             ShipShields.Text = shield.ToString(System.Globalization.CultureInfo.InvariantCulture);
             CargoCapacity.Text = cargo.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            // The scanner range as your ships will scan with this design (No Advanced Scanners
+            // doubles the normal range, as Stars!'s designer shows), from a draft of it.
+            ShipDesign draft = new ShipDesign(0);
+            draft.Blueprint = new Component(selectedHull);
+            draft.Hull.Modules = HullGrid.ActiveModules;
+            ShipScanRange.Text = ScanRangeText(
+                clientState.EmpireState.NormalScanRange(draft),
+                clientState.EmpireState.PenetratingScanRange(draft));
             
             if (!hull.IsStarbase)
             {
                 MaxCapacity.Text = fuel.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
+        }
+
+        /// <Summary>
+        /// A scanner range as the planet panel shows one: normal, then "/" and the
+        /// penetrating range if there is one.
+        /// </Summary>
+        internal static string ScanRangeText(int normal, int penetrating)
+        {
+            string text = normal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (penetrating > 0)
+            {
+                text += "/" + penetrating.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+
+            return text;
         }
 
         /// <Summary>

@@ -222,13 +222,17 @@ namespace Nova.WinForms.Gui
             Color srScancolor = Color.FromArgb(128, 128, 128, 0);
             SolidBrush srScanBrush = new SolidBrush(srScancolor);
 
+            // The ranges are the race's (EmpireData.NormalScanRange and PenetratingScanRange):
+            // No Advanced Scanners doubles normal ranges, and an Alternate Reality planet scans
+            // by its starbase. The server scans with the same figures.
+
             // (1a) Planetary long-range scanners.
 
             foreach (Star report in clientState.EmpireState.OwnedStars.Values)
             {
                 if (report.Owner == clientState.EmpireState.Id)
                 {
-                    DrawCircle(g, lrScanBrush, (Point)report.Position, report.ScanRange);
+                    DrawCircle(g, lrScanBrush, (Point)report.Position, clientState.EmpireState.NormalScanRange(report));
                 }
             }
 
@@ -238,17 +242,25 @@ namespace Nova.WinForms.Gui
             {
                 if (fleet.Owner == clientState.EmpireState.Id)
                 {
-                    DrawCircle(g, lrScanBrush, (Point)fleet.Position, fleet.ScanRange);
+                    DrawCircle(g, lrScanBrush, (Point)fleet.Position, clientState.EmpireState.NormalScanRange(fleet));
                 }
             }
 
-            // (2) Fleet pen-scanners scanners.
+            // (2) Fleet and planetary pen-scanners.
 
             foreach (Fleet fleet in clientState.EmpireState.OwnedFleets.Values)
             {
                 if (fleet.Owner == clientState.EmpireState.Id)
                 {
-                    DrawCircle(g, srScanBrush, (Point)fleet.Position, fleet.PenScanRange);
+                    DrawCircle(g, srScanBrush, (Point)fleet.Position, clientState.EmpireState.PenetratingScanRange(fleet));
+                }
+            }
+
+            foreach (Star report in clientState.EmpireState.OwnedStars.Values)
+            {
+                if (report.Owner == clientState.EmpireState.Id)
+                {
+                    DrawCircle(g, srScanBrush, (Point)report.Position, clientState.EmpireState.PenetratingScanRange(report));
                 }
             }
 
@@ -515,6 +527,9 @@ namespace Nova.WinForms.Gui
         /// </remarks>
         private void DetermineVisibleMinefields()
         {
+            // Start afresh each turn, or a field that has since decayed away stays drawn.
+            this.visibleMinefields.Clear();
+
             List<Fleet> playersFleets = new List<Fleet>();
 
             foreach (Fleet fleet in clientState.EmpireState.OwnedFleets.Values)
@@ -549,7 +564,7 @@ namespace Nova.WinForms.Gui
                     bool isIn = PointUtilities.CirclesOverlap(
                         fleet.Position,
                         minefield.Position,
-                        fleet.ScanRange,
+                        clientState.EmpireState.NormalScanRange(fleet),
                         minefield.Radius);
 
                     if (isIn == true)
@@ -573,7 +588,7 @@ namespace Nova.WinForms.Gui
                         bool isIn = PointUtilities.CirclesOverlap(
                             report.Position,
                             minefield.Position,
-                            report.ScanRange,
+                            clientState.EmpireState.NormalScanRange(report),
                             minefield.Radius);
 
                         if (isIn == true)
@@ -863,6 +878,7 @@ namespace Nova.WinForms.Gui
             position = DeviceToLogical(click);
 
             List<Mappable> nearObjects = FindNearObjects(position);
+            nearObjects.AddRange(FindNearMinefields(position));
             if (nearObjects.Count == 0)
             {
                 return;
@@ -901,6 +917,7 @@ namespace Nova.WinForms.Gui
             position = DeviceToLogical(click);
 
             List<Mappable> nearObjects = FindNearObjects(position);
+            nearObjects.AddRange(FindNearMinefields(position));
             if (nearObjects.Count == 0)
             {
                 return;
@@ -909,8 +926,16 @@ namespace Nova.WinForms.Gui
             selectItemMenu.Items.Clear();
             bool needSep = false;
             bool doneSep = false;
+            bool doneMinefieldSep = false;
             foreach (Item sortableItem in nearObjects)
             {
+                // Minefields come last, below a line of their own.
+                if (sortableItem is Minefield && !doneMinefieldSep && selectItemMenu.Items.Count > 0)
+                {
+                    selectItemMenu.Items.Add(new ToolStripSeparator());
+                    doneMinefieldSep = true;
+                }
+
                 ToolStripItem menuItem = selectItemMenu.Items.Add(sortableItem.Name);
                 menuItem.Click += ContextSelect;
                 menuItem.Tag = sortableItem;
@@ -993,6 +1018,28 @@ namespace Nova.WinForms.Gui
 
             nearObjects.Sort(ItemSorter);
             return nearObjects;
+        }
+
+        /// <Summary>
+        /// The minefields on the map whose centre is near a position, for selecting. They
+        /// go after the planets and fleets there, so a click on a mine layer sitting at its
+        /// field's centre picks the fleet first, and clicking again picks the field. They
+        /// aren't in FindNearObjects, so a waypoint never targets one.
+        /// </Summary>
+        /// <param name="position">Starting Point for the search.</param>
+        private List<Mappable> FindNearMinefields(NovaPoint position)
+        {
+            List<Mappable> near = new List<Mappable>();
+            foreach (Minefield minefield in this.visibleMinefields.Values)
+            {
+                if (PointUtilities.IsNear(minefield.Position, position))
+                {
+                    near.Add(minefield);
+                }
+            }
+
+            near.Sort((x, y) => string.Compare(x.Name, y.Name, StringComparison.Ordinal));
+            return near;
         }
 
         private static int ItemSorter(Item x, Item y)

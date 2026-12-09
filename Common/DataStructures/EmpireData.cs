@@ -489,7 +489,28 @@ namespace Nova.Common
         /// <returns></returns>
         public Fleet MakeNewFleet(Fleet existing)
         {
-            Fleet newFleet = new Fleet(GetNextFleetKey());
+            return MakeNewFleet(existing, GetNextFleetKey());
+        }
+
+
+        /// <summary>
+        /// Creates a brand new Fleet with a given key at the position of an already existing one.
+        /// </summary>
+        /// <remarks>
+        /// Used when the key was chosen elsewhere: a split ordered in the client names its new
+        /// fleet, so that the server makes the same fleet and later orders can refer to it.
+        /// The fleet counter moves past the key so it is not handed out again.
+        /// </remarks>
+        /// <param name="existing">Fleet from which to take a position.</param>
+        /// <param name="newKey">Key for the new fleet; must belong to this empire.</param>
+        public Fleet MakeNewFleet(Fleet existing, long newKey)
+        {
+            if (newKey.Id() > fleetCounter)
+            {
+                fleetCounter = newKey.Id();
+            }
+
+            Fleet newFleet = new Fleet(newKey);
 
             newFleet.Type = ItemType.Fleet;
 
@@ -551,6 +572,179 @@ namespace Nova.Common
         {
             return OwnedFleets.Values.Select(fleet => fleet as Mappable).Concat(OwnedStars.Values.Select(star => star as Mappable));
         }
+
+
+        /// <summary>
+        /// The best planetary scanner this empire can build: the longest normal range, then
+        /// the longest penetrating range. Components the race's traits bar are skipped (no
+        /// Snoopers for No Advanced Scanners). Null if there is none: Alternate Reality races
+        /// can't build planetary scanners.
+        /// </summary>
+        public Component BestPlanetaryScanner()
+        {
+            Component best = null;
+            Scanner bestRanges = null;
+
+            foreach (Component component in AvailableComponents.Values)
+            {
+                if (component.Type != ItemType.PlanetaryInstallations || !component.Properties.ContainsKey("Scanner"))
+                {
+                    continue;
+                }
+
+                if (!RaceComponents.IsAvailableTo(component, Race))
+                {
+                    continue;
+                }
+
+                Scanner ranges = component.Properties["Scanner"] as Scanner;
+                if (best == null ||
+                    ranges.NormalScan > bestRanges.NormalScan ||
+                    (ranges.NormalScan == bestRanges.NormalScan && ranges.PenetratingScan > bestRanges.PenetratingScan))
+                {
+                    best = component;
+                    bestRanges = ranges;
+                }
+            }
+
+            return best;
+        }
+
+
+        /// <summary>
+        /// How far one of this empire's planets or fleets scans with normal (non-penetrating)
+        /// scanners, in ly, by the Stars! rules for the race's traits. A planet or fleet holds
+        /// its scanners' own figures; this applies the traits to them, so the server's scan
+        /// and the client's red circle agree.
+        /// </summary>
+        /// <remarks>
+        /// As in the original game and FreeStars (Planet::GetScanSpace,
+        /// Fleet::GetScanSpace): a fleet scans as far as its best ship, and a planet as far as
+        /// its planetary scanner. No Advanced Scanners doubles both. An Alternate Reality planet
+        /// has no planetary scanner and scans by its starbase instead (see StarbaseScanRange),
+        /// where No Advanced Scanners has a smaller factor of its own.
+        /// </remarks>
+        /// <param name="scanner">A Star or a Fleet of this empire's.</param>
+        public int NormalScanRange(Mappable scanner)
+        {
+            Star star = scanner as Star;
+            if (star != null)
+            {
+                if (Race.HasTrait("AR"))
+                {
+                    return StarbaseScanRange(star, false);
+                }
+
+                return WithNoAdvancedScanners(star.ScanRange);
+            }
+
+            Fleet fleet = scanner as Fleet;
+            return fleet == null ? 0 : WithNoAdvancedScanners(fleet.ScanRange);
+        }
+
+
+        /// <summary>
+        /// How far one of this empire's planets or fleets scans with penetrating scanners,
+        /// in ly: what explores planets. No trait changes it, except that an Alternate Reality
+        /// planet penetrates by its starbase, and only without No Advanced Scanners (see
+        /// StarbaseScanRange).
+        /// </summary>
+        /// <param name="scanner">A Star or a Fleet of this empire's.</param>
+        public int PenetratingScanRange(Mappable scanner)
+        {
+            Star star = scanner as Star;
+            if (star != null)
+            {
+                return Race.HasTrait("AR") ? StarbaseScanRange(star, true) : star.PenScanRange;
+            }
+
+            Fleet fleet = scanner as Fleet;
+            return fleet == null ? 0 : fleet.PenScanRange;
+        }
+
+
+        /// <summary>
+        /// A ship design's normal scanner range as this empire's ships scan with it: doubled
+        /// for No Advanced Scanners. Stars!'s ship designer shows this for your own designs.
+        /// </summary>
+        public int NormalScanRange(ShipDesign design)
+        {
+            return WithNoAdvancedScanners(design.ScanRangeNormal);
+        }
+
+
+        /// <summary>
+        /// A ship design's penetrating scanner range: no trait changes it.
+        /// </summary>
+        public int PenetratingScanRange(ShipDesign design)
+        {
+            return design.ScanRangePenetrating;
+        }
+
+
+        /// <summary>
+        /// No Advanced Scanners multiplies normal scanner ranges by this, ships' and planets'.
+        /// </summary>
+        public const int NoAdvancedScannersRangeFactor = 2;
+
+        /// <summary>
+        /// ... but an Alternate Reality planet's starbase range by this many thousandths
+        /// (about the square root of 2, the original game's figure).
+        /// </summary>
+        public const int NoAdvancedScannersStarbaseRangePerMille = 1412;
+
+        private int WithNoAdvancedScanners(int range)
+        {
+            return Race.HasTrait("NAS") ? range * NoAdvancedScannersRangeFactor : range;
+        }
+
+        /// <summary>
+        /// The starbase hulls whose built-in Alternate Reality scanner also penetrates (Stars!'s
+        /// "super stations"; FreeStars' PenScanHullType SuperStation).
+        /// </summary>
+        private static readonly string[] PenetratingStarbaseHulls = { "Ultra Station", "Death Star" };
+
+        /// <summary>
+        /// What one of this empire's planets scans by its starbase. Only Alternate Reality
+        /// starbases scan, having no planetary scanners: any starbase hull scans the square root
+        /// of a tenth of the planet's population (rounded down), and an Ultra Station or a Death
+        /// Star penetrates half that far. With No Advanced Scanners the normal range is 1.412
+        /// times that, rounded down, and there's no penetrating range.
+        /// </summary>
+        /// <remarks>
+        /// The original game's planet scanner range: the square root of ten times the population in
+        /// hundreds; half that penetrating with a starbase hull after the Space Station; with
+        /// No Advanced Scanners times 1412 / 1000 and nothing penetrating. FreeStars agrees
+        /// (the AR trait's BuiltInScan) except that it doubles the range for NAS, as for any
+        /// planet. The original doesn't look for a starbase, because an Alternate Reality
+        /// planet has no people without one; Nova doesn't kill them, so it checks here.
+        /// </remarks>
+        private int StarbaseScanRange(Star star, bool penetrating)
+        {
+            if (star.Starbase == null || star.Colonists <= 0 || !Race.HasTrait("AR"))
+            {
+                return 0;
+            }
+
+            // Integer division first gives the same whole number of light years.
+            int range = (int)Math.Sqrt(star.Colonists / 10);
+
+            if (Race.HasTrait("NAS"))
+            {
+                return penetrating ? 0 : range * NoAdvancedScannersStarbaseRangePerMille / 1000;
+            }
+
+            if (!penetrating)
+            {
+                return range;
+            }
+
+            bool penetratingHull = star.Starbase.Composition.Values.Any(
+                token => token.Design != null && token.Design.Blueprint != null
+                         && PenetratingStarbaseHulls.Contains(token.Design.Blueprint.Name));
+
+            return penetratingHull ? range / 2 : 0;
+        }
         
         
         /// <summary>
@@ -565,7 +759,11 @@ namespace Nova.Common
         private void LinkReferences()
         {
             AllComponents allComponents = new AllComponents();
-            
+
+            // Designs whose hull figures were out of date, and by how much their armor changed.
+            HashSet<long> refreshedDesigns = new HashSet<long>();
+            Dictionary<long, double> armorScale = new Dictionary<long, double>();
+
             // HullModule reference to a component
             foreach (ShipDesign design in Designs.Values)
             {
@@ -576,9 +774,22 @@ namespace Nova.Common
                         module.AllocatedComponent = allComponents.Fetch(module.AllocatedComponent.Name);
                     }
                 }
-                
+
                 design.Update();
-                
+
+                // The hull's figures are saved in the design, so bring them up to date with
+                // components.xml (the parts were just looked up by name).
+                int oldArmor = design.Armor;
+                if (design.RefreshHull(allComponents))
+                {
+                    design.Update();
+                    refreshedDesigns.Add(design.Key);
+                    if (oldArmor > 0 && design.Armor != oldArmor)
+                    {
+                        armorScale[design.Key] = (double)design.Armor / oldArmor;
+                    }
+                }
+
                 if (design.Id >= designCounter)
                 {
                     designCounter = design.Id + 1;
@@ -597,7 +808,8 @@ namespace Nova.Common
                             module.AllocatedComponent = allComponents.Fetch(module.AllocatedComponent.Name);
                         }
                     }
-                    
+
+                    design.RefreshHull(allComponents);
                     design.Update();
                 }
             }
@@ -618,9 +830,25 @@ namespace Nova.Common
                 }
                 
                 // Ship reference to Design
+                bool refreshed = false;
                 foreach (ShipToken token in fleet.Composition.Values)
                 {
                     token.Design = Designs[token.Design.Key];
+
+                    // Ships built to a design whose hull was just brought up to date keep the
+                    // same share of their armor (an undamaged ship stays undamaged).
+                    double scale;
+                    if (armorScale.TryGetValue(token.Design.Key, out scale))
+                    {
+                        token.Armor *= scale;
+                    }
+                    refreshed |= refreshedDesigns.Contains(token.Design.Key);
+                }
+
+                // A smaller fuel tank can't hold what the old one did.
+                if (refreshed && fleet.FuelAvailable > fleet.TotalFuelCapacity)
+                {
+                    fleet.FuelAvailable = fleet.TotalFuelCapacity;
                 }
             }
             

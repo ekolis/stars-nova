@@ -28,6 +28,7 @@ namespace Nova.Common
     using System.Xml;
     
     using Nova.Common;
+    using Nova.Common.Components;
 
     /// <summary>
     /// This object represents a Star system, the basic unit of stars-nova settlement/expansion.
@@ -38,6 +39,13 @@ namespace Nova.Common
         public bool HasFleetsInOrbit;
         public ProductionQueue ManufacturingQueue;
         public Resources MineralConcentration;
+
+        /// <summary>
+        /// For each mineral, the kT remote mining has taken since its concentration last fell a
+        /// point (see MineRemotely). Saved only when there is some.
+        /// </summary>
+        public Resources DepletionProgress;
+
         public Resources ResourcesOnHand;
         public Fleet Starbase;
 
@@ -51,8 +59,31 @@ namespace Nova.Common
         public int Factories;
         public int Mines;
         public int ResearchAllocation;
+
+        /// <summary>
+        /// Resources recovered this year by scrapping a fleet here with Ultimate Recycling.
+        /// The planet update adds them to the year's production and clears them, in the same
+        /// turn as the scrapping, so they aren't saved. (Resources on hand are reset each
+        /// year, so adding them there at scrap time lost them.)
+        /// </summary>
+        [NonSerialized]
+        public int ScrappedResources;
+
+        /// <summary>
+        /// The planetary scanner's normal range: it sees ships in space, not planets.
+        /// </summary>
         public int ScanRange;
+
+        /// <summary>
+        /// The planetary scanner's penetrating range: it also sees other planets' details.
+        /// </summary>
+        public int PenScanRange;
+
         public string DefenseType = "None";
+
+        /// <summary>
+        /// The name of the planetary scanner fitted, or "None".
+        /// </summary>
         public string ScannerType = "None";
 
         // The following values are percentages of the permissable range of each
@@ -81,6 +112,7 @@ namespace Nova.Common
             this.Starbase = null;
             this.ManufacturingQueue = new ProductionQueue();
             this.MineralConcentration = new Resources();
+            this.DepletionProgress = new Resources();
             this.ResourcesOnHand = new Resources();
             Type = ItemType.Star;
         }
@@ -269,21 +301,18 @@ namespace Nova.Common
         /// <returns>Capacity in the range 1 - 100 (%).</returns>
         public int Capacity(Race race)
         {
+            // race.MaxPopulation already applies the PRT/LRT population factors
+            // (HE, JOAT, OBRM), so no extra trait scaling is needed here.
             double maxPopulation = race.MaxPopulation;
-            
-            if (race.HasTrait("HyperExpansion"))
-            {
-                maxPopulation *= Global.PopulationFactorHyperExpansion;
-            }
 
-            // handle negative hab worlds
-            if (race.HabValue(this) < 0.0)
-            {
-                maxPopulation = 25000.0;
-            }
+            // A planet supports a fraction of the race maximum equal to its habitability
+            // value, but never less than 5% (the "red/yellow and low-value world" rule
+            // from the Stars! manual: "a 50% hab planet supports 500,000 people").
+            const double minimumCapacityFactor = 0.05;
+            double capacityFactor = Math.Max(minimumCapacityFactor, race.HabValue(this));
 
-            double capacity = (Colonists / maxPopulation) * 100;
-            
+            double capacity = (Colonists / (maxPopulation * capacityFactor)) * 100;
+
             return (int)Math.Ceiling(capacity);
         }
         
@@ -300,7 +329,8 @@ namespace Nova.Common
             double habitalValue = race.HabValue(this);
             double growthRate = race.GrowthRate;
 
-            if (race.HasTrait("HyperExpansion"))
+            // Traits are matched by code ("HE"), not by name.
+            if (race.HasTrait("HE"))
             {
                 growthRate *= Global.GrowthFactorHyperExpansion;
             }
@@ -314,9 +344,10 @@ namespace Nova.Common
                 // negative hab planet
                 populationGrowth = 0.1 * this.Colonists * habitalValue;
             }
-            else if (capacity < 0.25)
+            else if (capacity <= 0.25)
             {
-                // low pop planet
+                // low pop planet (at exactly 25% the crowding factor below is 1, so either
+                // branch gives the same answer; this one just has to catch it)
                 populationGrowth = Colonists * growthRate / 100.0 * habitalValue;
             }
             else if (capacity > 0.25 && capacity < 1.0)
@@ -475,6 +506,82 @@ namespace Nova.Common
             return mined;
         }
 
+        /// <summary>
+        /// A year's remote mining here (see RemoteMiningTask), by mining robots of a given
+        /// total rating. What's mined lands on the surface, and wears the concentrations down.
+        /// </summary>
+        /// <param name="miningRate">The robots' rating, added up (a Robo-Miner is 12).</param>
+        /// <returns>The kT of each mineral mined.</returns>
+        /// <remarks>
+        /// As in Stars!: each mineral yields rating x concentration / 100 kT, rounded to the
+        /// nearest kT, from the concentration the year starts at. No race's mine efficiency
+        /// applies (Stars! mines remotely at the standard 10 kT per 10 mines for everyone).
+        /// A concentration falls a point for every KilotonsPerConcentrationPoint kT mined, and
+        /// what falls short of a point is kept for the next year in DepletionProgress. (Planet
+        /// mines, in Mine, still drop it each year.) It never falls below 1.
+        /// </remarks>
+        public Resources MineRemotely(int miningRate)
+        {
+            Resources mined = new Resources();
+            mined.Ironium = MineRemotely(miningRate, ref MineralConcentration.Ironium, ref DepletionProgress.Ironium);
+            mined.Boranium = MineRemotely(miningRate, ref MineralConcentration.Boranium, ref DepletionProgress.Boranium);
+            mined.Germanium = MineRemotely(miningRate, ref MineralConcentration.Germanium, ref DepletionProgress.Germanium);
+
+            ResourcesOnHand.Ironium += mined.Ironium;
+            ResourcesOnHand.Boranium += mined.Boranium;
+            ResourcesOnHand.Germanium += mined.Germanium;
+
+            return mined;
+        }
+
+        /// <summary>
+        /// The kT that must be mined to lower a mineral's concentration by a point: 12500 / the
+        /// concentration, as in Stars!. Above 100% it counts as 100, from 24% down to 5% as 25,
+        /// and below 5% as 10.
+        /// </summary>
+        public static int KilotonsPerConcentrationPoint(int concentration)
+        {
+            int divisor = concentration;
+            if (divisor > 100)
+            {
+                divisor = 100;
+            }
+            else if (divisor < 5)
+            {
+                divisor = 10;
+            }
+            else if (divisor < 25)
+            {
+                divisor = 25;
+            }
+
+            return 12500 / divisor;
+        }
+
+        private static int MineRemotely(int miningRate, ref int concentration, ref int progress)
+        {
+            if (miningRate <= 0 || concentration <= 0)
+            {
+                return 0;
+            }
+
+            int mined = (int)(((long)miningRate * concentration + 50) / 100);
+
+            progress += mined;
+            while (concentration > 1 && progress >= KilotonsPerConcentrationPoint(concentration))
+            {
+                progress -= KilotonsPerConcentrationPoint(concentration);
+                concentration--;
+            }
+
+            if (concentration <= 1)
+            {
+                progress = 0; // nothing left to wear down
+            }
+
+            return mined;
+        }
+
         public int Defenses
         {
             set
@@ -558,6 +665,7 @@ namespace Nova.Common
             : base(node)
         {
             Starbase = null;
+            DepletionProgress = new Resources(); // older saves have none
 
             XmlNode mainNode = node.FirstChild;
 
@@ -576,6 +684,9 @@ namespace Nova.Common
                             break;
                         case "mineralconcentration":
                             MineralConcentration = new Resources(mainNode);
+                            break;
+                        case "depletionprogress":
+                            DepletionProgress = new Resources(mainNode);
                             break;
                         case "resourcesonhand":
                             ResourcesOnHand = new Resources(mainNode);
@@ -600,6 +711,9 @@ namespace Nova.Common
                             break;
                         case "scanrange":
                             ScanRange = int.Parse(mainNode.FirstChild.Value, System.Globalization.CultureInfo.InvariantCulture);
+                            break;
+                        case "penscanrange":
+                            PenScanRange = int.Parse(mainNode.FirstChild.Value, System.Globalization.CultureInfo.InvariantCulture);
                             break;
                         case "defensetype":
                             DefenseType = mainNode.FirstChild.Value;
@@ -672,6 +786,11 @@ namespace Nova.Common
 
             xmlelStar.AppendChild(MineralConcentration.ToXml(xmldoc, "MineralConcentration"));
 
+            if (DepletionProgress.Ironium != 0 || DepletionProgress.Boranium != 0 || DepletionProgress.Germanium != 0)
+            {
+                xmlelStar.AppendChild(DepletionProgress.ToXml(xmldoc, "DepletionProgress"));
+            }
+
             xmlelStar.AppendChild(ResourcesOnHand.ToXml(xmldoc, "ResourcesOnHand"));
 
             Global.SaveData(xmldoc, xmlelStar, "HasFleetsInOrbit", HasFleetsInOrbit.ToString());
@@ -718,7 +837,12 @@ namespace Nova.Common
             {
                 Global.SaveData(xmldoc, xmlelStar, "ScanRange", ScanRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
             }
-            
+
+            if (PenScanRange != 0)
+            {
+                Global.SaveData(xmldoc, xmlelStar, "PenScanRange", PenScanRange.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            }
+
             Global.SaveData(xmldoc, xmlelStar, "DefenseType", DefenseType);
             Global.SaveData(xmldoc, xmlelStar, "ScannerType", ScannerType);
             Global.SaveData(xmldoc, xmlelStar, "Gravity", Gravity.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -739,8 +863,39 @@ namespace Nova.Common
         public StarIntel GenerateReport(ScanLevel scan, int year)
         {
             StarIntel report = new StarIntel(this, scan, year);
-            
+
             return report;
+        }
+
+        /// <summary>
+        /// True if the planet has a planetary scanner. The home planet starts with one; Nova
+        /// has no way yet to build one anywhere else.
+        /// </summary>
+        public bool HasScanner
+        {
+            get
+            {
+                return !string.IsNullOrEmpty(ScannerType) && ScannerType != "None";
+            }
+        }
+
+        /// <summary>
+        /// Fit a planetary scanner, taking its name and both its ranges.
+        /// </summary>
+        /// <remarks>
+        /// In Stars! a planet's scanner is always the best planetary scanner its owner can
+        /// build (FreeStars: <c>Player</c> picks the best <c>PlanetScanSpace</c> and
+        /// <c>PlanetScanPen</c> components, and <c>Planet::GetScanSpace</c> /
+        /// <c>GetScanPenetrating</c> use them). Only the Snoopers penetrate.
+        /// </remarks>
+        /// <param name="scanner">A planetary scanner component.</param>
+        public void FitScanner(Component scanner)
+        {
+            Scanner ranges = scanner.Properties["Scanner"] as Scanner;
+
+            ScannerType = scanner.Name;
+            ScanRange = ranges.NormalScan;
+            PenScanRange = ranges.PenetratingScan;
         }
     }
 }

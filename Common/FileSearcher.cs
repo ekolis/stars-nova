@@ -150,12 +150,26 @@ namespace Nova.Common
         }
 
         /// <summary>
+        /// For tests: when set, the config file to use instead of NovaRoot\nova.conf.
+        /// </summary>
+        /// <remarks>
+        /// A test built into Build\Debug would otherwise read and write the player's own
+        /// nova.conf, which names the game they are playing.
+        /// </remarks>
+        public static string ConfigFileOverride { get; set; }
+
+        /// <summary>
         /// Get the game settings file.
         /// </summary>
         /// <returns>The full path and name of the nova.config file or null.</returns>
         public static string GetConfigFile()
         {
             string config;
+
+            if (ConfigFileOverride != null)
+            {
+                return ConfigFileOverride;
+            }
 
             // File should be NovaRoot\nova.config
             config = Path.Combine(GetNovaRoot(), Global.ConfigFileName);

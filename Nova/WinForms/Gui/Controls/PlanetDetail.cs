@@ -200,8 +200,22 @@ namespace Nova.WinForms.Gui
 
             resourceDisplay.Value = selectedStar.ResourcesOnHand;
 
-            scannerRange.Text = selectedStar.ScanRange.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            // Normal range, then penetrating range if it has one: "320/160". These are the
+            // race's ranges, as the star map draws them: doubled for No Advanced Scanners, and
+            // from the starbase for Alternate Reality.
+            int normalRange = empireState.NormalScanRange(selectedStar);
+            int penetratingRange = empireState.PenetratingScanRange(selectedStar);
+            scannerRange.Text = normalRange.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (penetratingRange > 0)
+            {
+                scannerRange.Text += "/" + penetratingRange.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
             scannerType.Text = selectedStar.ScannerType;
+            if (!selectedStar.HasScanner && normalRange > 0)
+            {
+                // An Alternate Reality planet, scanning by its starbase.
+                scannerType.Text = "Starbase";
+            }
 
             if (selectedStar.Starbase == null)
             {
