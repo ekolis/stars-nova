@@ -129,6 +129,7 @@
     <Compile Include="UnitTests\ShipDesignTest.cs" />
     <Compile Include="UnitTests\ShipStatsTest.cs" />
     <Compile Include="UnitTests\ComponentDataTest.cs" />
+    <Compile Include="UnitTests\HullRefreshTest.cs" />
     <Compile Include="UnitTests\ScrapAndColoniseTest.cs" />
     <Compile Include="UnitTests\MinefieldSummaryTest.cs" />
     <Compile Include="UnitTests\ScanningTest.cs" />

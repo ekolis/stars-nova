@@ -623,7 +623,11 @@ namespace Nova.Common
         private void LinkReferences()
         {
             AllComponents allComponents = new AllComponents();
-            
+
+            // Designs whose hull figures were out of date, and by how much their armor changed.
+            HashSet<long> refreshedDesigns = new HashSet<long>();
+            Dictionary<long, double> armorScale = new Dictionary<long, double>();
+
             // HullModule reference to a component
             foreach (ShipDesign design in Designs.Values)
             {
@@ -634,9 +638,22 @@ namespace Nova.Common
                         module.AllocatedComponent = allComponents.Fetch(module.AllocatedComponent.Name);
                     }
                 }
-                
+
                 design.Update();
-                
+
+                // The hull's figures are saved in the design, so bring them up to date with
+                // components.xml (the parts were just looked up by name).
+                int oldArmor = design.Armor;
+                if (design.RefreshHull(allComponents))
+                {
+                    design.Update();
+                    refreshedDesigns.Add(design.Key);
+                    if (oldArmor > 0 && design.Armor != oldArmor)
+                    {
+                        armorScale[design.Key] = (double)design.Armor / oldArmor;
+                    }
+                }
+
                 if (design.Id >= designCounter)
                 {
                     designCounter = design.Id + 1;
@@ -655,7 +672,8 @@ namespace Nova.Common
                             module.AllocatedComponent = allComponents.Fetch(module.AllocatedComponent.Name);
                         }
                     }
-                    
+
+                    design.RefreshHull(allComponents);
                     design.Update();
                 }
             }
@@ -676,9 +694,25 @@ namespace Nova.Common
                 }
                 
                 // Ship reference to Design
+                bool refreshed = false;
                 foreach (ShipToken token in fleet.Composition.Values)
                 {
                     token.Design = Designs[token.Design.Key];
+
+                    // Ships built to a design whose hull was just brought up to date keep the
+                    // same share of their armor (an undamaged ship stays undamaged).
+                    double scale;
+                    if (armorScale.TryGetValue(token.Design.Key, out scale))
+                    {
+                        token.Armor *= scale;
+                    }
+                    refreshed |= refreshedDesigns.Contains(token.Design.Key);
+                }
+
+                // A smaller fuel tank can't hold what the old one did.
+                if (refreshed && fleet.FuelAvailable > fleet.TotalFuelCapacity)
+                {
+                    fleet.FuelAvailable = fleet.TotalFuelCapacity;
                 }
             }
             

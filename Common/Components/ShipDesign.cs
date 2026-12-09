@@ -638,6 +638,76 @@ namespace Nova.Common.Components
         }
 
         /// <summary>
+        /// Bring the hull's own figures up to date with the game's components, found by the
+        /// hull's name: its mass, cost, fuel, cargo, armor, dock, initiative and its other
+        /// properties. The parts fitted in its slots stay as they are. Call Update() after.
+        /// </summary>
+        /// <remarks>
+        /// A design keeps its own copy of its hull's figures (the Blueprint is saved inside
+        /// each design), while its parts are looked up by name each time a game loads. So a
+        /// hull figure corrected in components.xml reached only designs made after it.
+        /// A hull components.xml doesn't know is left alone, and so is a design built on the
+        /// game's own hull component.
+        /// </remarks>
+        /// <param name="allComponents">The game's components.</param>
+        /// <returns>True if the hull's mass, cost, fuel, cargo, armor, dock or initiative changed.</returns>
+        public bool RefreshHull(AllComponents allComponents)
+        {
+            if (Blueprint == null || !Blueprint.Properties.ContainsKey("Hull"))
+            {
+                return false;
+            }
+
+            Component real = allComponents.Fetch(Blueprint.Name);
+            if (real == null || ReferenceEquals(real, Blueprint) || !real.Properties.ContainsKey("Hull"))
+            {
+                return false;
+            }
+
+            Hull hull = (Hull)Blueprint.Properties["Hull"];
+            Hull realHull = (Hull)real.Properties["Hull"];
+
+            bool changed = Blueprint.Mass != real.Mass
+                || Blueprint.Cost.Ironium != real.Cost.Ironium
+                || Blueprint.Cost.Boranium != real.Cost.Boranium
+                || Blueprint.Cost.Germanium != real.Cost.Germanium
+                || Blueprint.Cost.Energy != real.Cost.Energy
+                || hull.FuelCapacity != realHull.FuelCapacity
+                || hull.DockCapacity != realHull.DockCapacity
+                || hull.BaseCargo != realHull.BaseCargo
+                || hull.ARMaxPop != realHull.ARMaxPop
+                || hull.ArmorStrength != realHull.ArmorStrength
+                || hull.BattleInitiative != realHull.BattleInitiative;
+
+            Blueprint.Mass = real.Mass;
+            Blueprint.Cost = new Resources(real.Cost);
+            hull.FuelCapacity = realHull.FuelCapacity;
+            hull.DockCapacity = realHull.DockCapacity;
+            hull.BaseCargo = realHull.BaseCargo;
+            hull.ARMaxPop = realHull.ARMaxPop;
+            hull.ArmorStrength = realHull.ArmorStrength;
+            hull.BattleInitiative = realHull.BattleInitiative;
+
+            // The hull's other properties (a fuel transport's fuel making, a mine layer's rate).
+            foreach (string key in new List<string>(Blueprint.Properties.Keys))
+            {
+                if (key != "Hull")
+                {
+                    Blueprint.Properties.Remove(key);
+                }
+            }
+            foreach (KeyValuePair<string, ComponentProperty> property in real.Properties)
+            {
+                if (property.Key != "Hull")
+                {
+                    Blueprint.Properties.Add(property.Key, (ComponentProperty)property.Value.Clone());
+                }
+            }
+
+            return changed;
+        }
+
+        /// <summary>
         /// The ship design object has all information that could be found from a scan
         /// of the the ship hull modules. However scanning these for a particular piece
         /// of information is inefficient. This method reorganizes the information
