@@ -347,6 +347,27 @@ namespace Nova.Tests.UnitTests
         }
 
         /// <summary>
+        /// The ship designer's figures for a design: what a ship of it scans. No Advanced
+        /// Scanners doubles the normal range, as Stars!'s designer shows for your own designs.
+        /// </summary>
+        [TestCase(null, 1)]
+        [TestCase("NAS", 2)]
+        public void ADesignScansAsItsShipsWill(string secondary, int factor)
+        {
+            EmpireData empire = AnEmpire(Me, new TechLevel(0, 6, 0, 0, 0, 0), "SS", secondary);
+            ShipDesign design = DesignAFrigate(Me, DesignKey, "Chameleon", "Chameleon Scanner");
+            Assert.That(design.ScanRangeNormal, Is.GreaterThan(0), "the design has a normal range");
+            Assert.That(design.ScanRangePenetrating, Is.GreaterThan(0), "and a penetrating range");
+
+            Assert.AreEqual(design.ScanRangeNormal * factor, empire.NormalScanRange(design), "normal range");
+            Assert.AreEqual(design.ScanRangePenetrating, empire.PenetratingScanRange(design), "penetrating range");
+
+            Fleet ship = BuildShip(empire, design);
+            Assert.AreEqual(empire.NormalScanRange(ship), empire.NormalScanRange(design), "as the ship scans");
+            Assert.AreEqual(empire.PenetratingScanRange(ship), empire.PenetratingScanRange(design));
+        }
+
+        /// <summary>
         /// A planet's planetary scanner: doubled for No Advanced Scanners (whose best at
         /// Electronics 10 is the Scoper 280), as the scanner says for anyone else.
         /// </summary>
@@ -417,8 +438,9 @@ namespace Nova.Tests.UnitTests
         // Ultra Station or a Death Star penetrates half as far. FreeStars: the AR trait's
         // BuiltInScan (PopFactor 0.1, HullType Base, PenScanHullType SuperStation) in
         // RacialTrait::BuiltinScan, which Planet::GetScanSpace and GetScanPenetrating take
-        // from the planet's starbase design and population. No Advanced Scanners doubles the
-        // normal range as above, and leaves the starbase no penetrating range (PenScanFactor 0).
+        // from the planet's starbase design and population. With No Advanced Scanners the
+        // original game multiplies the normal range by 1412/1000, rounded down (FreeStars
+        // doubles it, as for any planet), and leaves the starbase no penetrating range.
 
         /// <summary>
         /// What a planet's starbase scans, by race, hull and population.
@@ -428,7 +450,8 @@ namespace Nova.Tests.UnitTests
         [TestCase("AR", null, "Orbital Fort", 1000000, 316, 0)]
         [TestCase("AR", null, "Ultra Station", 1000000, 316, 158)]
         [TestCase("AR", null, "Death Star", 640000, 252, 126)]
-        [TestCase("AR", "NAS", "Death Star", 640000, 504, 0)]
+        [TestCase("AR", "NAS", "Death Star", 640000, 355, 0)]
+        [TestCase("AR", "NAS", "Space Station", 250000, 223, 0)]
         [TestCase("AR", null, null, 1000000, 0, 0)]
         [TestCase("AR", null, "Space Station", 0, 0, 0)]
         [TestCase("JOAT", null, "Ultra Station", 1000000, 0, 0)]
@@ -447,6 +470,31 @@ namespace Nova.Tests.UnitTests
 
             Assert.AreEqual(normal, empire.NormalScanRange(home), "normal range");
             Assert.AreEqual(penetrating, empire.PenetratingScanRange(home), "penetrating range");
+        }
+
+        /// <summary>
+        /// An Alternate Reality planet scans by its starbase alone: a planetary scanner left
+        /// on it (an older save's) counts for nothing, even before the turn takes it away.
+        /// </summary>
+        [TestCase(null, 0)]
+        [TestCase("Space Station", 316)]
+        public void AnArPlanetIgnoresALeftoverPlanetaryScanner(string hull, int normal)
+        {
+            EmpireData empire = AnEmpire(Me, new TechLevel(0), "AR", null);
+            Star home = new Star();
+            home.Name = "Home";
+            home.Owner = Me;
+            home.Position = new NovaPoint(HomeAt);
+            home.Colonists = 1000000;
+            home.FitScanner(allComponents.Fetch("Snooper 320X"));
+            Assert.AreEqual(320, home.ScanRange, "the planet holds the scanner's figures");
+            if (hull != null)
+            {
+                home.Starbase = AStarbase(empire, hull, home);
+            }
+
+            Assert.AreEqual(normal, empire.NormalScanRange(home), "normal range");
+            Assert.AreEqual(0, empire.PenetratingScanRange(home), "penetrating range");
         }
 
         /// <summary>

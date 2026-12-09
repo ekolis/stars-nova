@@ -618,40 +618,36 @@ namespace Nova.Common
         /// and the client's red circle agree.
         /// </summary>
         /// <remarks>
-        /// As in FreeStars (Planet::GetScanSpace, Fleet::GetScanSpace): a planet scans as far
-        /// as its planetary scanner or, for Alternate Reality, its starbase (see
-        /// StarbaseScanRange), whichever is further. No Advanced Scanners then doubles the range
-        /// (the trait's SpaceScanFactor), a planet's and a fleet's alike.
+        /// As in the original game and FreeStars (Planet::GetScanSpace,
+        /// Fleet::GetScanSpace): a fleet scans as far as its best ship, and a planet as far as
+        /// its planetary scanner. No Advanced Scanners doubles both. An Alternate Reality planet
+        /// has no planetary scanner and scans by its starbase instead (see StarbaseScanRange),
+        /// where No Advanced Scanners has a smaller factor of its own.
         /// </remarks>
         /// <param name="scanner">A Star or a Fleet of this empire's.</param>
         public int NormalScanRange(Mappable scanner)
         {
-            int range = 0;
-
             Star star = scanner as Star;
-            Fleet fleet = scanner as Fleet;
             if (star != null)
             {
-                range = Math.Max(star.ScanRange, StarbaseScanRange(star, false));
-            }
-            else if (fleet != null)
-            {
-                range = fleet.ScanRange;
+                if (Race.HasTrait("AR"))
+                {
+                    return StarbaseScanRange(star, false);
+                }
+
+                return WithNoAdvancedScanners(star.ScanRange);
             }
 
-            if (Race.HasTrait("NAS"))
-            {
-                range *= NoAdvancedScannersRangeFactor;
-            }
-
-            return range;
+            Fleet fleet = scanner as Fleet;
+            return fleet == null ? 0 : WithNoAdvancedScanners(fleet.ScanRange);
         }
 
 
         /// <summary>
         /// How far one of this empire's planets or fleets scans with penetrating scanners,
         /// in ly: what explores planets. No trait changes it, except that an Alternate Reality
-        /// starbase penetrates only without No Advanced Scanners (see StarbaseScanRange).
+        /// planet penetrates by its starbase, and only without No Advanced Scanners (see
+        /// StarbaseScanRange).
         /// </summary>
         /// <param name="scanner">A Star or a Fleet of this empire's.</param>
         public int PenetratingScanRange(Mappable scanner)
@@ -659,7 +655,7 @@ namespace Nova.Common
             Star star = scanner as Star;
             if (star != null)
             {
-                return Math.Max(star.PenScanRange, StarbaseScanRange(star, true));
+                return Race.HasTrait("AR") ? StarbaseScanRange(star, true) : star.PenScanRange;
             }
 
             Fleet fleet = scanner as Fleet;
@@ -668,9 +664,39 @@ namespace Nova.Common
 
 
         /// <summary>
-        /// No Advanced Scanners multiplies normal scanner ranges by this.
+        /// A ship design's normal scanner range as this empire's ships scan with it: doubled
+        /// for No Advanced Scanners. Stars!'s ship designer shows this for your own designs.
+        /// </summary>
+        public int NormalScanRange(ShipDesign design)
+        {
+            return WithNoAdvancedScanners(design.ScanRangeNormal);
+        }
+
+
+        /// <summary>
+        /// A ship design's penetrating scanner range: no trait changes it.
+        /// </summary>
+        public int PenetratingScanRange(ShipDesign design)
+        {
+            return design.ScanRangePenetrating;
+        }
+
+
+        /// <summary>
+        /// No Advanced Scanners multiplies normal scanner ranges by this, ships' and planets'.
         /// </summary>
         public const int NoAdvancedScannersRangeFactor = 2;
+
+        /// <summary>
+        /// ... but an Alternate Reality planet's starbase range by this many thousandths
+        /// (about the square root of 2, the original game's figure).
+        /// </summary>
+        public const int NoAdvancedScannersStarbaseRangePerMille = 1412;
+
+        private int WithNoAdvancedScanners(int range)
+        {
+            return Race.HasTrait("NAS") ? range * NoAdvancedScannersRangeFactor : range;
+        }
 
         /// <summary>
         /// The starbase hulls whose built-in Alternate Reality scanner also penetrates (Stars!'s
@@ -679,19 +705,19 @@ namespace Nova.Common
         private static readonly string[] PenetratingStarbaseHulls = { "Ultra Station", "Death Star" };
 
         /// <summary>
-        /// What one of this empire's planets scans by its starbase, before No Advanced Scanners
-        /// doubles a normal range. Only Alternate Reality starbases scan, having no planetary
-        /// scanners: any starbase hull scans the square root of a tenth of the planet's
-        /// population (rounded down), and an Ultra Station or a Death Star penetrates half that
-        /// far, unless the race also has No Advanced Scanners.
+        /// What one of this empire's planets scans by its starbase. Only Alternate Reality
+        /// starbases scan, having no planetary scanners: any starbase hull scans the square root
+        /// of a tenth of the planet's population (rounded down), and an Ultra Station or a Death
+        /// Star penetrates half that far. With No Advanced Scanners the normal range is 1.412
+        /// times that, rounded down, and there's no penetrating range.
         /// </summary>
         /// <remarks>
-        /// FreeStars: the Alternate Reality trait's BuiltInScan (PopFactor 0.1, HullType Base,
-        /// PenScanHullType SuperStation, CheckPenFactor) in RacialTrait::BuiltinScan, which
-        /// Planet::GetScanSpace and GetScanPenetrating take from the planet's starbase design
-        /// and population. CheckPenFactor applies PenScanFactor, which No Advanced Scanners
-        /// sets to 0. (FreeStars reads the Alternate Reality trait's own factor there, 1, but
-        /// its comment says the factor is there for this case.)
+        /// The original game's planet scanner range: the square root of ten times the population in
+        /// hundreds; half that penetrating with a starbase hull after the Space Station; with
+        /// No Advanced Scanners times 1412 / 1000 and nothing penetrating. FreeStars agrees
+        /// (the AR trait's BuiltInScan) except that it doubles the range for NAS, as for any
+        /// planet. The original doesn't look for a starbase, because an Alternate Reality
+        /// planet has no people without one; Nova doesn't kill them, so it checks here.
         /// </remarks>
         private int StarbaseScanRange(Star star, bool penetrating)
         {
@@ -703,14 +729,14 @@ namespace Nova.Common
             // Integer division first gives the same whole number of light years.
             int range = (int)Math.Sqrt(star.Colonists / 10);
 
+            if (Race.HasTrait("NAS"))
+            {
+                return penetrating ? 0 : range * NoAdvancedScannersStarbaseRangePerMille / 1000;
+            }
+
             if (!penetrating)
             {
                 return range;
-            }
-
-            if (Race.HasTrait("NAS"))
-            {
-                return 0;
             }
 
             bool penetratingHull = star.Starbase.Composition.Values.Any(
