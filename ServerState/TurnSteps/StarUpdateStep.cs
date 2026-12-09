@@ -117,10 +117,21 @@ namespace Nova.Server.TurnSteps
                     continue;
                 }
 
-                Component best = serverState.AllEmpires[star.Owner].BestPlanetaryScanner();
+                EmpireData owner = serverState.AllEmpires[star.Owner];
+                Component best = owner.BestPlanetaryScanner();
                 if (best != null)
                 {
                     star.FitScanner(best);
+                }
+                else if (owner.Race.HasTrait("AR"))
+                {
+                    // Alternate Reality can't have a planetary scanner; its planets scan by
+                    // their starbases (EmpireData.NormalScanRange). An AR homeworld from a
+                    // game started before this was fixed still has the "Scoper 150" every
+                    // homeworld was given, at 50 ly: take it away.
+                    star.ScannerType = "None";
+                    star.ScanRange = 0;
+                    star.PenScanRange = 0;
                 }
             }
         }

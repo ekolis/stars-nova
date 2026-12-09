@@ -222,13 +222,17 @@ namespace Nova.WinForms.Gui
             Color srScancolor = Color.FromArgb(128, 128, 128, 0);
             SolidBrush srScanBrush = new SolidBrush(srScancolor);
 
+            // The ranges are the race's (EmpireData.NormalScanRange and PenetratingScanRange):
+            // No Advanced Scanners doubles normal ranges, and an Alternate Reality planet scans
+            // by its starbase. The server scans with the same figures.
+
             // (1a) Planetary long-range scanners.
 
             foreach (Star report in clientState.EmpireState.OwnedStars.Values)
             {
                 if (report.Owner == clientState.EmpireState.Id)
                 {
-                    DrawCircle(g, lrScanBrush, (Point)report.Position, report.ScanRange);
+                    DrawCircle(g, lrScanBrush, (Point)report.Position, clientState.EmpireState.NormalScanRange(report));
                 }
             }
 
@@ -238,7 +242,7 @@ namespace Nova.WinForms.Gui
             {
                 if (fleet.Owner == clientState.EmpireState.Id)
                 {
-                    DrawCircle(g, lrScanBrush, (Point)fleet.Position, fleet.ScanRange);
+                    DrawCircle(g, lrScanBrush, (Point)fleet.Position, clientState.EmpireState.NormalScanRange(fleet));
                 }
             }
 
@@ -248,7 +252,7 @@ namespace Nova.WinForms.Gui
             {
                 if (fleet.Owner == clientState.EmpireState.Id)
                 {
-                    DrawCircle(g, srScanBrush, (Point)fleet.Position, fleet.PenScanRange);
+                    DrawCircle(g, srScanBrush, (Point)fleet.Position, clientState.EmpireState.PenetratingScanRange(fleet));
                 }
             }
 
@@ -256,7 +260,7 @@ namespace Nova.WinForms.Gui
             {
                 if (report.Owner == clientState.EmpireState.Id)
                 {
-                    DrawCircle(g, srScanBrush, (Point)report.Position, report.PenScanRange);
+                    DrawCircle(g, srScanBrush, (Point)report.Position, clientState.EmpireState.PenetratingScanRange(report));
                 }
             }
 
@@ -560,7 +564,7 @@ namespace Nova.WinForms.Gui
                     bool isIn = PointUtilities.CirclesOverlap(
                         fleet.Position,
                         minefield.Position,
-                        fleet.ScanRange,
+                        clientState.EmpireState.NormalScanRange(fleet),
                         minefield.Radius);
 
                     if (isIn == true)
@@ -584,7 +588,7 @@ namespace Nova.WinForms.Gui
                         bool isIn = PointUtilities.CirclesOverlap(
                             report.Position,
                             minefield.Position,
-                            report.ScanRange,
+                            clientState.EmpireState.NormalScanRange(report),
                             minefield.Radius);
 
                         if (isIn == true)

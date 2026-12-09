@@ -31,6 +31,7 @@ namespace Nova.Tests.UnitTests
     using Nova.Common.DataStructures;
     using Nova.Common.Waypoints;
     using Nova.Server;
+    using Nova.Server.TurnSteps;
 
     using NUnit.Framework;
 
@@ -322,6 +323,218 @@ namespace Nova.Tests.UnitTests
         }
 
         // ---------------------------------------------------------------------
+        // No Advanced Scanners doubles normal scanner ranges, a planet's and a fleet's alike,
+        // and leaves penetrating ranges as they are. FreeStars: the trait's SpaceScanFactor
+        // (2.0) multiplies Fleet::GetScanSpace and Planet::GetScanSpace; GetScanPenetrating has
+        // no factor. A planet and a fleet keep their scanners' own figures (ScanRange,
+        // PenScanRange); EmpireData applies the owner's traits.
+
+        /// <summary>
+        /// A Super Stealth frigate with Chameleon Scanners, which penetrate: No Advanced
+        /// Scanners doubles its normal range, but not its penetrating range.
+        /// </summary>
+        [TestCase(null, 1)]
+        [TestCase("NAS", 2)]
+        public void NasDoublesAFleetsNormalRangeOnly(string secondary, int factor)
+        {
+            EmpireData empire = AnEmpire(Me, new TechLevel(0, 6, 0, 0, 0, 0), "SS", secondary);
+            Fleet scout = BuildShip(empire, DesignAFrigate(Me, DesignKey, "Chameleon", "Chameleon Scanner"));
+            Assert.That(scout.ScanRange, Is.GreaterThan(0), "the frigate has a normal range");
+            Assert.That(scout.PenScanRange, Is.GreaterThan(0), "and a penetrating range");
+
+            Assert.AreEqual(scout.ScanRange * factor, empire.NormalScanRange(scout), "normal range");
+            Assert.AreEqual(scout.PenScanRange, empire.PenetratingScanRange(scout), "penetrating range");
+        }
+
+        /// <summary>
+        /// A planet's planetary scanner: doubled for No Advanced Scanners (whose best at
+        /// Electronics 10 is the Scoper 280), as the scanner says for anyone else.
+        /// </summary>
+        [TestCase("JOAT", null, "Snooper 320X", 320, 160)]
+        [TestCase("JOAT", "NAS", "Scoper 280", 560, 0)]
+        [TestCase("HE", "NAS", "Viewer 50", 100, 0)]
+        public void APlanetScansAsItsOwnersTraitsSay(string primary, string secondary, string scanner, int normal, int penetrating)
+        {
+            EmpireData empire = AnEmpire(Me, new TechLevel(3, 10, 3, 0, 0, 0), primary, secondary);
+            Star home = new Star();
+            home.Name = "Home";
+            home.Owner = Me;
+            home.FitScanner(allComponents.Fetch(scanner));
+
+            Assert.AreEqual(normal, empire.NormalScanRange(home), "normal range");
+            Assert.AreEqual(penetrating, empire.PenetratingScanRange(home), "penetrating range");
+        }
+
+        /// <summary>
+        /// A No Advanced Scanners scout sees an enemy fleet half as far again as its scanners
+        /// reach; anyone else's doesn't.
+        /// </summary>
+        [TestCase(null, false)]
+        [TestCase("NAS", true)]
+        public void ANasScoutSeesTwiceAsFar(string secondary, bool seen)
+        {
+            SimpleServerData server = new SimpleServerData();
+            server.TurnYear = ThisYear;
+            EmpireData empire = AnEmpire(Me, new TechLevel(0, 6, 0, 0, 0, 0), "JOAT", secondary);
+            server.AllEmpires.Add(empire.Id, empire);
+            Fleet scout = BuildShip(empire, DesignAFrigate(Me, DesignKey, "Scanner", "Mole Scanner"));
+            int range = scout.ScanRange;
+            Assert.That(range, Is.GreaterThan(0), "the scout has a scanner");
+            Fleet enemy = AnEnemyFleet(server, empire, 11, new NovaPoint(ScoutAt.X, ScoutAt.Y + (range * 3 / 2)));
+
+            new OrdersTurnGenerator(server, () => { }).Generate();
+
+            Assert.AreEqual(seen, empire.FleetReports.ContainsKey(enemy.Key), "an enemy 1.5 times the scanners' range out");
+        }
+
+        /// <summary>
+        /// A No Advanced Scanners homeworld with a Scoper 220 scans 440 ly: it sees the fleet
+        /// 250 ly out that a Scoper 220 alone doesn't (AStaleHomeworldScansAsFarAsItsScanner).
+        /// It still explores no planets.
+        /// </summary>
+        [Test]
+        public void ANasHomeworldScansTwiceAsFar()
+        {
+            SimpleServerData server = new SimpleServerData();
+            EmpireData empire = AnEmpire(Me, new TechLevel(0, 6, 0, 0, 0, 0), "JOAT", "NAS");
+            Star home = AStaleHomeworld(server, empire);
+            AddStar(server, "Near", NearPlanetAt, gravity: 50);
+            Fleet far = AnEnemyFleet(server, empire, 12, FarFleetAt);
+
+            new OrdersTurnGenerator(server, () => { }).Generate();
+
+            Assert.AreEqual("Scoper 220", home.ScannerType);
+            Assert.AreEqual(220, home.ScanRange, "the scanner's own range is kept");
+            Assert.AreEqual(440, empire.NormalScanRange(home), "and doubled");
+            Assert.AreEqual(0, empire.PenetratingScanRange(home), "no penetrating range");
+            Assert.IsTrue(empire.FleetReports.ContainsKey(far.Key), "a fleet 250 ly out is in range");
+            Assert.AreEqual(Global.Unset, empire.StarReports["Near"].Year, "a Scoper doesn't explore planets");
+        }
+
+        // ---------------------------------------------------------------------
+        // Alternate Reality can't build planetary scanners. A planet of theirs scans by its
+        // starbase instead, as far as the square root of a tenth of its population, and an
+        // Ultra Station or a Death Star penetrates half as far. FreeStars: the AR trait's
+        // BuiltInScan (PopFactor 0.1, HullType Base, PenScanHullType SuperStation) in
+        // RacialTrait::BuiltinScan, which Planet::GetScanSpace and GetScanPenetrating take
+        // from the planet's starbase design and population. No Advanced Scanners doubles the
+        // normal range as above, and leaves the starbase no penetrating range (PenScanFactor 0).
+
+        /// <summary>
+        /// What a planet's starbase scans, by race, hull and population.
+        /// </summary>
+        [TestCase("AR", null, "Space Station", 25000, 50, 0)]
+        [TestCase("AR", null, "Space Station", 250000, 158, 0)]
+        [TestCase("AR", null, "Orbital Fort", 1000000, 316, 0)]
+        [TestCase("AR", null, "Ultra Station", 1000000, 316, 158)]
+        [TestCase("AR", null, "Death Star", 640000, 252, 126)]
+        [TestCase("AR", "NAS", "Death Star", 640000, 504, 0)]
+        [TestCase("AR", null, null, 1000000, 0, 0)]
+        [TestCase("AR", null, "Space Station", 0, 0, 0)]
+        [TestCase("JOAT", null, "Ultra Station", 1000000, 0, 0)]
+        public void APlanetsStarbaseScansForAlternateRealityOnly(string primary, string secondary, string hull, int colonists, int normal, int penetrating)
+        {
+            EmpireData empire = AnEmpire(Me, new TechLevel(0), primary, secondary);
+            Star home = new Star();
+            home.Name = "Home";
+            home.Owner = Me;
+            home.Position = new NovaPoint(HomeAt);
+            home.Colonists = colonists;
+            if (hull != null)
+            {
+                home.Starbase = AStarbase(empire, hull, home);
+            }
+
+            Assert.AreEqual(normal, empire.NormalScanRange(home), "normal range");
+            Assert.AreEqual(penetrating, empire.PenetratingScanRange(home), "penetrating range");
+        }
+
+        /// <summary>
+        /// An Alternate Reality planet of 250,000 (158 ly) with a starbase sees an enemy fleet
+        /// 150 ly out, but not one 250 ly out. Without a starbase it sees neither.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AnArPlanetSeesFleetsByItsStarbase(bool starbase)
+        {
+            SimpleServerData server = new SimpleServerData();
+            server.TurnYear = ThisYear;
+            EmpireData empire = AnEmpire(Me, new TechLevel(0), "AR", null);
+            server.AllEmpires.Add(empire.Id, empire);
+            Star home = AnOwnedPlanet(server, empire, 250000);
+            if (starbase)
+            {
+                home.Starbase = AStarbase(empire, "Space Station", home);
+            }
+
+            Fleet near = AnEnemyFleet(server, empire, 11, NearFleetAt);
+            Fleet far = AnEnemyFleet(server, empire, 12, FarFleetAt);
+
+            new ScanStep().Process(server);
+
+            Assert.AreEqual(starbase, empire.FleetReports.ContainsKey(near.Key), "a fleet 150 ly out");
+            Assert.IsFalse(empire.FleetReports.ContainsKey(far.Key), "a fleet 250 ly out");
+        }
+
+        /// <summary>
+        /// An Alternate Reality planet of 1,000,000 with an Ultra Station penetrates 158 ly: it
+        /// explores a planet 150 ly out, but not one 200 ly out. A Space Station explores
+        /// neither.
+        /// </summary>
+        [TestCase("Ultra Station", true)]
+        [TestCase("Space Station", false)]
+        public void AnArUltraStationExploresPlanets(string hull, bool explored)
+        {
+            SimpleServerData server = new SimpleServerData();
+            server.TurnYear = ThisYear;
+            EmpireData empire = AnEmpire(Me, new TechLevel(0), "AR", null);
+            server.AllEmpires.Add(empire.Id, empire);
+            Star home = AnOwnedPlanet(server, empire, 1000000);
+            home.Starbase = AStarbase(empire, hull, home);
+            AddStar(server, "Near", NearPlanetAt, gravity: 50);
+            AddStar(server, "Far", FarPlanetAt, gravity: 50);
+
+            new ScanStep().Process(server);
+
+            Assert.AreEqual(explored ? ThisYear : Global.Unset, empire.StarReports["Near"].Year, "a planet 150 ly out");
+            Assert.AreEqual(Global.Unset, empire.StarReports["Far"].Year, "a planet 200 ly out");
+        }
+
+        /// <summary>
+        /// An Alternate Reality homeworld from a game started before planetary scanners were
+        /// fixed: the game gave it the "Scoper 150" every homeworld had, at 50 ly. AR can't
+        /// have a planetary scanner, so the turn takes it away and the planet scans by its
+        /// starbase. With 400,000 colonists that's about 200 ly: it sees the fleet 150 ly out,
+        /// which 50 ly didn't, but not the one 250 ly out.
+        /// </summary>
+        [Test]
+        public void AnArHomeworldFromAnOlderSaveScansByItsStarbase()
+        {
+            SimpleServerData server = new SimpleServerData();
+            EmpireData empire = AnEmpire(Me, new TechLevel(0), "AR", null);
+            Star home = AStaleHomeworld(server, empire);
+            home.ScannerType = "Scoper 150";
+            home.ScanRange = 50;
+            home.Colonists = 400000;
+            home.Starbase = AStarbase(empire, "Space Station", home);
+            ReadyForAPopulatedTurn(empire, home);
+            Fleet near = AnEnemyFleet(server, empire, 11, NearFleetAt);
+            Fleet far = AnEnemyFleet(server, empire, 12, FarFleetAt);
+
+            new OrdersTurnGenerator(server, () => { }).Generate();
+
+            Assert.AreEqual("None", home.ScannerType, "AR has no planetary scanner");
+            Assert.IsFalse(home.HasScanner);
+            Assert.AreEqual(0, home.ScanRange);
+            Assert.AreEqual(0, home.PenScanRange);
+            Assert.That(home.Colonists, Is.InRange(225000, 625000 - 1), "the test's population still puts one fleet in range and one out");
+            Assert.AreEqual((int)Math.Sqrt(home.Colonists / 10), empire.NormalScanRange(home), "the starbase's range");
+            Assert.AreEqual(0, empire.PenetratingScanRange(home), "a Space Station doesn't penetrate");
+            Assert.IsTrue(empire.FleetReports.ContainsKey(near.Key), "a fleet 150 ly out is in range");
+            Assert.IsFalse(empire.FleetReports.ContainsKey(far.Key), "a fleet 250 ly out isn't");
+        }
+
+        // ---------------------------------------------------------------------
 
         private static EmpireData AnEmpire(ushort id, TechLevel tech, string primary, string secondary)
         {
@@ -355,6 +568,56 @@ namespace Nova.Tests.UnitTests
             home.ScanRange = 50;
             empire.OwnedStars.Add(home);
             return home;
+        }
+
+        /// <summary>
+        /// A planet of the empire's at the homeworld's place, with the given population.
+        /// </summary>
+        private static Star AnOwnedPlanet(SimpleServerData server, EmpireData empire, int colonists)
+        {
+            Star home = AddStar(server, "Home", HomeAt, gravity: 50);
+            home.Owner = empire.Id;
+            home.Colonists = colonists;
+            empire.OwnedStars.Add(home);
+            return home;
+        }
+
+        /// <summary>
+        /// A starbase of the given hull, with nothing fitted, orbiting the planet.
+        /// </summary>
+        private Fleet AStarbase(EmpireData empire, string hull, Star star)
+        {
+            Component blueprint = allComponents.Fetch(hull);
+            Assert.IsNotNull(blueprint, "components.xml has the " + hull);
+
+            ShipDesign design = new ShipDesign(empire.GetNextDesignKey());
+            design.Name = hull;
+            design.Type = ItemType.Starbase;
+            design.Blueprint = blueprint;
+            design.Icon = AllShipIcons.Data.GetIconBySource("Frigate0000.png");
+            design.Update();
+            empire.Designs.Add(design.Key, design);
+
+            Fleet starbase = new Fleet(design, 1, star, empire.GetNextFleetKey());
+            starbase.Name = star.Name + " Starbase";
+            empire.AddOrUpdateFleet(starbase);
+            return starbase;
+        }
+
+        /// <summary>
+        /// What a whole turn needs of a populated planet and its owner: the planet update
+        /// mines it, and mining divides by its mineral concentrations; and research with no
+        /// research costs (a bare test race's) levels up for ever.
+        /// </summary>
+        private static void ReadyForAPopulatedTurn(EmpireData empire, Star star)
+        {
+            star.MineralConcentration.Ironium = 50;
+            star.MineralConcentration.Boranium = 50;
+            star.MineralConcentration.Germanium = 50;
+            foreach (TechLevel.ResearchField field in Enum.GetValues(typeof(TechLevel.ResearchField)))
+            {
+                empire.Race.ResearchCosts[field] = 100;
+            }
         }
 
         /// <summary>

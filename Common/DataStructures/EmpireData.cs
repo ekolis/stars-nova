@@ -609,6 +609,116 @@ namespace Nova.Common
 
             return best;
         }
+
+
+        /// <summary>
+        /// How far one of this empire's planets or fleets scans with normal (non-penetrating)
+        /// scanners, in ly, by the Stars! rules for the race's traits. A planet or fleet holds
+        /// its scanners' own figures; this applies the traits to them, so the server's scan
+        /// and the client's red circle agree.
+        /// </summary>
+        /// <remarks>
+        /// As in FreeStars (Planet::GetScanSpace, Fleet::GetScanSpace): a planet scans as far
+        /// as its planetary scanner or, for Alternate Reality, its starbase (see
+        /// StarbaseScanRange), whichever is further. No Advanced Scanners then doubles the range
+        /// (the trait's SpaceScanFactor), a planet's and a fleet's alike.
+        /// </remarks>
+        /// <param name="scanner">A Star or a Fleet of this empire's.</param>
+        public int NormalScanRange(Mappable scanner)
+        {
+            int range = 0;
+
+            Star star = scanner as Star;
+            Fleet fleet = scanner as Fleet;
+            if (star != null)
+            {
+                range = Math.Max(star.ScanRange, StarbaseScanRange(star, false));
+            }
+            else if (fleet != null)
+            {
+                range = fleet.ScanRange;
+            }
+
+            if (Race.HasTrait("NAS"))
+            {
+                range *= NoAdvancedScannersRangeFactor;
+            }
+
+            return range;
+        }
+
+
+        /// <summary>
+        /// How far one of this empire's planets or fleets scans with penetrating scanners,
+        /// in ly: what explores planets. No trait changes it, except that an Alternate Reality
+        /// starbase penetrates only without No Advanced Scanners (see StarbaseScanRange).
+        /// </summary>
+        /// <param name="scanner">A Star or a Fleet of this empire's.</param>
+        public int PenetratingScanRange(Mappable scanner)
+        {
+            Star star = scanner as Star;
+            if (star != null)
+            {
+                return Math.Max(star.PenScanRange, StarbaseScanRange(star, true));
+            }
+
+            Fleet fleet = scanner as Fleet;
+            return fleet == null ? 0 : fleet.PenScanRange;
+        }
+
+
+        /// <summary>
+        /// No Advanced Scanners multiplies normal scanner ranges by this.
+        /// </summary>
+        public const int NoAdvancedScannersRangeFactor = 2;
+
+        /// <summary>
+        /// The starbase hulls whose built-in Alternate Reality scanner also penetrates (Stars!'s
+        /// "super stations"; FreeStars' PenScanHullType SuperStation).
+        /// </summary>
+        private static readonly string[] PenetratingStarbaseHulls = { "Ultra Station", "Death Star" };
+
+        /// <summary>
+        /// What one of this empire's planets scans by its starbase, before No Advanced Scanners
+        /// doubles a normal range. Only Alternate Reality starbases scan, having no planetary
+        /// scanners: any starbase hull scans the square root of a tenth of the planet's
+        /// population (rounded down), and an Ultra Station or a Death Star penetrates half that
+        /// far, unless the race also has No Advanced Scanners.
+        /// </summary>
+        /// <remarks>
+        /// FreeStars: the Alternate Reality trait's BuiltInScan (PopFactor 0.1, HullType Base,
+        /// PenScanHullType SuperStation, CheckPenFactor) in RacialTrait::BuiltinScan, which
+        /// Planet::GetScanSpace and GetScanPenetrating take from the planet's starbase design
+        /// and population. CheckPenFactor applies PenScanFactor, which No Advanced Scanners
+        /// sets to 0. (FreeStars reads the Alternate Reality trait's own factor there, 1, but
+        /// its comment says the factor is there for this case.)
+        /// </remarks>
+        private int StarbaseScanRange(Star star, bool penetrating)
+        {
+            if (star.Starbase == null || star.Colonists <= 0 || !Race.HasTrait("AR"))
+            {
+                return 0;
+            }
+
+            // Integer division first gives the same whole number of light years.
+            int range = (int)Math.Sqrt(star.Colonists / 10);
+
+            if (!penetrating)
+            {
+                return range;
+            }
+
+            if (Race.HasTrait("NAS"))
+            {
+                return 0;
+            }
+
+            bool penetratingHull = star.Starbase.Composition.Values.Any(
+                token => token.Design != null && token.Design.Blueprint != null
+                         && PenetratingStarbaseHulls.Contains(token.Design.Blueprint.Name));
+
+            return penetratingHull ? range / 2 : 0;
+        }
         
         
         /// <summary>
