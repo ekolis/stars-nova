@@ -40,6 +40,7 @@ namespace Nova.ControlLibrary
         private Cargo fleetCargo;
         private Cargo starCargo;
         private ClientData clientData;
+        private bool colonistsLocked; // at a planet that isn't yours: minerals only
 
         /// <summary>
         /// Initializes a new instance of the CargoDialog class.
@@ -52,9 +53,9 @@ namespace Nova.ControlLibrary
             cargoGerman.ValueChanged += CargoGermanium_ValueChanged;
             cargoColonistsInKilotons.ValueChanged += CargoColonists_ValueChanged;
 
-            SetTarget(fleet);
+            this.clientData = clientData; // SetTarget reads the empire
 
-            this.clientData = clientData;
+            SetTarget(fleet);
         }
 
         public void CargoIron_ValueChanged(int newValue)
@@ -117,6 +118,11 @@ namespace Nova.ControlLibrary
 
         public void CargoColonists_ValueChanged(int newValue)
         {
+            if (colonistsLocked)
+            {
+                newValue = fleetCargo.ColonistsInKilotons;
+            }
+
             if (fleetCargo.Mass - fleetCargo.ColonistsInKilotons + newValue > meterCargo.Maximum)
             {
                 newValue = meterCargo.Maximum - fleetCargo.Mass + fleetCargo.ColonistsInKilotons;
@@ -155,7 +161,7 @@ namespace Nova.ControlLibrary
             // The transfer happens at once, here and on the server as it reads the orders,
             // before any fleet moves. It used to be Load and Unload waypoint tasks added to the
             // end of the route, so a fleet that already had somewhere to go left without them.
-            CargoTransferCommand.OrderWithPlanet(clientData.Commands, clientData.EmpireState, fleet, fleet.InOrbit as Star, fleetCargo);
+            CargoTransferCommand.OrderWithPlanet(clientData.Commands, clientData.EmpireState, fleet, fleet.InOrbit, fleetCargo);
         }
 
         /// <summary>
@@ -168,20 +174,35 @@ namespace Nova.ControlLibrary
             fleetCargo = new Cargo(targetFleet.Cargo); // clone this so it can hold values in case we cancel
             starCargo = new Cargo();
             
-            if (targetFleet.InOrbit.Type == ItemType.Star)
+            // The client has a Star only for its own planets; any other is its report.
+            Star star = targetFleet.InOrbit as Star;
+            StarIntel report = targetFleet.InOrbit as StarIntel;
+            colonistsLocked = star == null;
+
+            if (star != null)
             {
-                starCargo.Ironium = (targetFleet.InOrbit as Star).ResourcesOnHand.Ironium;
-                starCargo.Boranium =  (targetFleet.InOrbit as Star).ResourcesOnHand.Boranium;
-                starCargo.Germanium =  (targetFleet.InOrbit as Star).ResourcesOnHand.Germanium;
-                starCargo.ColonistsInKilotons = (targetFleet.InOrbit as Star).Colonists / Global.ColonistsPerKiloton;
+                starCargo.Ironium = star.ResourcesOnHand.Ironium;
+                starCargo.Boranium =  star.ResourcesOnHand.Boranium;
+                starCargo.Germanium =  star.ResourcesOnHand.Germanium;
+                starCargo.ColonistsInKilotons = star.Colonists / Global.ColonistsPerKiloton;
+            }
+            else if (report != null && RemoteMiningTask.MayLoadAt(clientData.EmpireState, report))
+            {
+                // An uninhabited planet one of your fleets is remote mining: its minerals, as
+                // the server reported them, may be loaded (as in Stars!).
+                starCargo.Ironium = report.ResourcesOnHand.Ironium;
+                starCargo.Boranium = report.ResourcesOnHand.Boranium;
+                starCargo.Germanium = report.ResourcesOnHand.Germanium;
             }
             else
             {
-                starCargo.Ironium = 0;
-                starCargo.Boranium =  0;
-                starCargo.Germanium =  0;
-                starCargo.ColonistsInKilotons = 0;    
+                // Someone else's planet, or one none of your fleets is mining: nothing moves.
+                cargoIron.Enabled = false;
+                cargoBoran.Enabled = false;
+                cargoGerman.Enabled = false;
             }
+
+            cargoColonistsInKilotons.Enabled = !colonistsLocked;
 
             cargoIron.Maximum = targetFleet.TotalCargoCapacity;
             cargoBoran.Maximum = targetFleet.TotalCargoCapacity;

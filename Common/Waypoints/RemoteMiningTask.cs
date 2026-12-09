@@ -115,6 +115,40 @@ namespace Nova.Common.Waypoints
             return xmldoc.CreateElement("RemoteMiningTask");
         }
 
+        /// <summary>
+        /// May this empire load minerals from this planet, which it doesn't own? Only from an
+        /// uninhabited planet, and only while one of the empire's fleets is parked there remote
+        /// mining it: with the order, with mining robots, and no further waypoint, so it stays
+        /// the year. Any of the empire's fleets there may then load, the miner included.
+        /// </summary>
+        /// <remarks>
+        /// As in Stars!: the original's transport task lets a fleet load at an uninhabited
+        /// planet beside one of its owner's fleets that has mining robots and is there all
+        /// year, and FreeStars (Game::UpdateLoadBy) lets a player load there while one of its
+        /// fleets has the Remote Mining order. This asks for both. The planet may be the
+        /// client's report of it (StarIntel), as the client has nothing else.
+        /// </remarks>
+        public static bool MayLoadAt(EmpireData empire, Mappable planet)
+        {
+            if (empire == null || planet == null || planet.Owner != Global.Nobody)
+            {
+                return false;
+            }
+
+            foreach (Fleet fleet in empire.OwnedFleets.Values)
+            {
+                if (fleet.Position == planet.Position
+                    && fleet.Waypoints.Count == 1
+                    && fleet.Waypoints[0].Task is RemoteMiningTask
+                    && fleet.MiningRate > 0)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static bool MayMineOwnPlanet(Fleet fleet, Star star, EmpireData sender)
         {
             return star.Owner == fleet.Owner

@@ -190,7 +190,17 @@ namespace Nova.Server
                     {
                         ICommand command = serverState.AllCommands[empire.Id].Pop();
                         
-                        if (command.IsValid(empire))
+                        // A cargo transfer at a planet the empire doesn't own (one it is
+                        // remote mining) goes by the planet itself: the empire has only
+                        // its report of it, which may say more than is there now.
+                        CargoTransferCommand transfer = command as CargoTransferCommand;
+                        if (transfer != null && transfer.IsAtPlanetNotOwned(empire))
+                        {
+                            Star planet;
+                            serverState.AllStars.TryGetValue(transfer.StarName, out planet);
+                            transfer.ApplyAt(empire, planet);
+                        }
+                        else if (command.IsValid(empire))
                         {
                             command.ApplyToState(empire);
                         }

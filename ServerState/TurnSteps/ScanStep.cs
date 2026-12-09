@@ -27,6 +27,7 @@ namespace Nova.Server.TurnSteps
     
     using Nova.Common;
     using Nova.Common.Components;
+    using Nova.Common.Waypoints;
     
     /// <summary>
     /// This step updates intel with scanning information.
@@ -154,6 +155,14 @@ namespace Nova.Server.TurnSteps
                         else
                         {
                             empire.StarReports.Add(scanned.Name, (scanned as Star).GenerateReport(scanLevel, serverState.TurnYear));
+                        }
+
+                        // An empire remote mining an uninhabited planet may load its minerals,
+                        // so it sees them. Every update rewrites the whole report, so after
+                        // each one, whichever scanner it came from.
+                        if (star.Owner == Global.Nobody && RemoteMiningTask.MayLoadAt(empire, star))
+                        {
+                            empire.StarReports[scanned.Name].ResourcesOnHand = new Resources(star.ResourcesOnHand);
                         }
                     }
                     else // scanned is Fleet

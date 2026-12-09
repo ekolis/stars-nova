@@ -141,6 +141,7 @@
     <Compile Include="UnitTests\FreighterGrowthTest.cs" />
     <Compile Include="UnitTests\MineLayingTest.cs" />
     <Compile Include="UnitTests\RemoteMiningTest.cs" />
+    <Compile Include="UnitTests\RemoteMiningLoadTest.cs" />
     <Compile Include="UnitTests\MinefieldHitTest.cs" />
     <Compile Include="UnitTests\MinefieldScenario.cs" />
     <Compile Include="UnitTests\MinefieldTurnTest.cs" />

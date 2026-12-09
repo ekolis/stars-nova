@@ -43,6 +43,13 @@ namespace Nova.Common
         public Fleet        Starbase                { get; set; }
 
         /// <summary>
+        /// The minerals on the planet's surface, known only to an empire that may load them
+        /// from a planet it doesn't own: one remote mining it (RemoteMiningTask.MayLoadAt).
+        /// The server's scan step fills it in; otherwise it is none.
+        /// </summary>
+        public Resources    ResourcesOnHand         { get; set; }
+
+        /// <summary>
         /// Stars are Keyed by name, so overload.
         /// </summary>
         public new string Key
@@ -82,6 +89,8 @@ namespace Nova.Common
         public StarIntel(XmlNode node) :
             base(node)
         {
+            ResourcesOnHand = new Resources(); // most reports, and older files, have none
+
             XmlNode mainNode = node.FirstChild;
             
             while (mainNode != null)
@@ -107,6 +116,9 @@ namespace Nova.Common
                         break;
                     case "colonists":
                         Colonists = int.Parse(mainNode.FirstChild.Value, System.Globalization.CultureInfo.InvariantCulture);
+                        break;
+                    case "resourcesonhand":
+                        ResourcesOnHand = new Resources(mainNode);
                         break;
                     case "hasfleetsinorbit":
                         HasFleetsInOrbit = bool.Parse(mainNode.FirstChild.Value);
@@ -140,6 +152,7 @@ namespace Nova.Common
             Radiation               = Global.Unset;
             Temperature             = Global.Unset;
             Colonists               = Global.Unset;
+            ResourcesOnHand         = new Resources();
             HasFleetsInOrbit        = false;
             Starbase                = null;            
         }
@@ -242,6 +255,12 @@ namespace Nova.Common
             
             Global.SaveData(xmldoc, xmlelStarIntel, "Colonists", Colonists.ToString(System.Globalization.CultureInfo.InvariantCulture));
             
+            // Only a planet being remote mined has any, so other reports are as they were.
+            if (ResourcesOnHand != null && (ResourcesOnHand.Ironium != 0 || ResourcesOnHand.Boranium != 0 || ResourcesOnHand.Germanium != 0))
+            {
+                xmlelStarIntel.AppendChild(ResourcesOnHand.ToXml(xmldoc, "ResourcesOnHand"));
+            }
+
             Global.SaveData(xmldoc, xmlelStarIntel, "HasFleetsInOrbit", HasFleetsInOrbit.ToString());
             
             if (Starbase != null)

@@ -158,6 +158,21 @@ namespace Nova.Common.Waypoints
             Star star = target as Star;
             
             // Check ownership.
+            if (fleet.Owner != star.Owner && Mode == CargoMode.Load)
+            {
+                // Loading at a planet you don't own: only minerals mined on an uninhabited
+                // planet, while one of your fleets is remote mining it (as in Stars!). It
+                // used to go down the Invade path below, as Unload does.
+                if (RemoteMiningTask.MayLoadAt(sender, star))
+                {
+                    return true;
+                }
+
+                AddMessage(fleet, "Fleet " + fleet.Name + " has orders to load cargo at " + star.Name + ", which isn't yours. "
+                    + "Minerals can be loaded from an uninhabited planet only while one of your fleets is parked there remote mining it.");
+                return false;
+            }
+
             if (fleet.Owner != star.Owner)
             {
                 bool toReturn = false;
@@ -279,6 +294,11 @@ namespace Nova.Common.Waypoints
             {
                 int wanted = Math.Max(0, ordered[kind]);
                 int there = Math.Max(0, OnPlanet(star, kind));
+                if (kind == ResourceType.ColonistsInKilotons && star.Owner != fleet.Owner)
+                {
+                    there = 0; // only minerals come off a planet that isn't yours
+                }
+
                 int amount = Math.Min(wanted, there);
                 planetHadLess |= wanted > there;
 

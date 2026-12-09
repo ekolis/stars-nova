@@ -26,6 +26,8 @@ namespace Nova.Common.Commands
     using System.Globalization;
     using System.Xml;
 
+    using Nova.Common.Waypoints;
+
     /// <summary>
     /// Move cargo between a fleet and the planet it orbits, or between two fleets in the same
     /// place, as ordered from the cargo dialogs.
@@ -36,6 +38,12 @@ namespace Nova.Common.Commands
     /// add Load and Unload waypoint tasks to the end of the fleet's route, so a fleet that
     /// already had somewhere to go left first and never loaded. The fleet-to-fleet dialog
     /// changed the client's fleets and gave no order at all, so the server never heard of it.
+    ///
+    /// A planet the empire doesn't own: only minerals, only at an uninhabited planet, and only
+    /// while one of the empire's fleets is remote mining it (RemoteMiningTask.MayLoadAt), as in
+    /// Stars!. The client knows such a planet only by its report, so IsValid and ApplyToState
+    /// go by the report's minerals; the server goes by the planet itself, with IsValidAt and
+    /// ApplyAt (TurnGenerator.ParseCommands).
     /// </remarks>
     public class CargoTransferCommand : ICommand
     {
@@ -131,19 +139,20 @@ namespace Nova.Common.Commands
         /// <param name="commands">This turn's orders.</param>
         /// <param name="empire">The player's empire, changed at once.</param>
         /// <param name="fleet">The fleet the dialog was opened on.</param>
-        /// <param name="star">The planet it orbits.</param>
+        /// <param name="planet">The planet it orbits: the Star if the empire owns it, otherwise
+        /// the empire's report of it.</param>
         /// <param name="fleetCargoAfter">The fleet's cargo as the dialog left it.</param>
         /// <returns>The order given, or null if nothing moved or it can't be done.</returns>
-        public static CargoTransferCommand OrderWithPlanet(Stack<ICommand> commands, EmpireData empire, Fleet fleet, Star star, Cargo fleetCargoAfter)
+        public static CargoTransferCommand OrderWithPlanet(Stack<ICommand> commands, EmpireData empire, Fleet fleet, Mappable planet, Cargo fleetCargoAfter)
         {
-            if (star == null)
+            if (planet == null)
             {
                 return null;
             }
 
             CargoTransferCommand command = new CargoTransferCommand();
             command.FleetKey = fleet.Key;
-            command.StarName = star.Name;
+            command.StarName = planet.Name;
             command.ToFleet = Difference(fleetCargoAfter, fleet.Cargo);
 
             return Give(commands, empire, command);
@@ -187,10 +196,18 @@ namespace Nova.Common.Commands
                 return false;
             }
 
+            if (toPlanet && !empire.OwnedStars.Contains(StarName))
+            {
+                // A planet it doesn't own: one it is remote mining (see remarks), by its report.
+                StarIntel report;
+                return empire.StarReports.TryGetValue(StarName, out report)
+                    && IsValidAtUninhabited(empire, fleet, report, report.ResourcesOnHand);
+            }
+
             if (toPlanet)
             {
-                // Only with the empire's own planets, and only while orbiting it.
-                if (FuelToFleet != 0 || !empire.OwnedStars.Contains(StarName))
+                // The empire's own planet, and only while orbiting it.
+                if (FuelToFleet != 0)
                 {
                     return false;
                 }
@@ -246,7 +263,15 @@ namespace Nova.Common.Commands
             if (!string.IsNullOrEmpty(StarName))
             {
                 // A negative amount puts it on the planet.
-                empire.OwnedStars[StarName].Remove(ToFleet);
+                if (empire.OwnedStars.Contains(StarName))
+                {
+                    empire.OwnedStars[StarName].Remove(ToFleet);
+                }
+                else
+                {
+                    TakeMinerals(empire.StarReports[StarName].ResourcesOnHand);
+                }
+
                 return;
             }
 
@@ -269,6 +294,44 @@ namespace Nova.Common.Commands
                 fleet.FuelAvailable += fuel;
                 other.FuelAvailable -= fuel;
             }
+        }
+
+        /// <summary>
+        /// True for a planet transfer at a planet the empire doesn't own, which the server
+        /// checks and makes with IsValidAt and ApplyAt.
+        /// </summary>
+        public bool IsAtPlanetNotOwned(EmpireData empire)
+        {
+            return !string.IsNullOrEmpty(StarName) && OtherFleetKey == 0 && !empire.OwnedStars.Contains(StarName);
+        }
+
+        /// <summary>
+        /// The server's check of a transfer at a planet the empire doesn't own, against the
+        /// planet itself: the empire's report may say more than is there now.
+        /// </summary>
+        public bool IsValidAt(EmpireData empire, Star star)
+        {
+            Fleet fleet;
+            return star != null
+                && ToFleet != null
+                && IsAtPlanetNotOwned(empire)
+                && star.Name == StarName
+                && empire.OwnedFleets.TryGetValue(FleetKey, out fleet)
+                && IsValidAtUninhabited(empire, fleet, star, star.ResourcesOnHand);
+        }
+
+        /// <summary>
+        /// The server makes a transfer at a planet the empire doesn't own, if it is valid.
+        /// </summary>
+        public void ApplyAt(EmpireData empire, Star star)
+        {
+            if (!IsValidAt(empire, star))
+            {
+                return;
+            }
+
+            empire.OwnedFleets[FleetKey].Cargo.Add(ToFleet);
+            TakeMinerals(star.ResourcesOnHand);
         }
 
         /// <summary>
@@ -310,6 +373,65 @@ namespace Nova.Common.Commands
             commands.Push(command);
             command.ApplyToState(empire);
             return command;
+        }
+
+        /// <summary>
+        /// A transfer at a planet the empire doesn't own (see remarks): minerals only, both
+        /// ways, no fuel, and no more than the planet's minerals (as given) or the fleet holds.
+        /// </summary>
+        private bool IsValidAtUninhabited(EmpireData empire, Fleet fleet, Mappable planet, Resources onPlanet)
+        {
+            if (FuelToFleet != 0 || onPlanet == null || planet.Position != fleet.Position || !RemoteMiningTask.MayLoadAt(empire, planet))
+            {
+                return false;
+            }
+
+            foreach (ResourceType kind in ToFleet.Commodities.Keys)
+            {
+                int amount = ToFleet[kind];
+                if (amount == 0)
+                {
+                    continue;
+                }
+
+                if (!IsMineral(kind) || fleet.Cargo[kind] + amount < 0 || Mineral(onPlanet, kind) - amount < 0)
+                {
+                    return false;
+                }
+            }
+
+            return Fits(fleet, ToFleet);
+        }
+
+        /// <summary>
+        /// Takes the order's minerals off a planet that isn't the empire's (or puts them down,
+        /// for a negative amount).
+        /// </summary>
+        private void TakeMinerals(Resources onPlanet)
+        {
+            onPlanet.Ironium -= ToFleet.Ironium;
+            onPlanet.Boranium -= ToFleet.Boranium;
+            onPlanet.Germanium -= ToFleet.Germanium;
+        }
+
+        private static bool IsMineral(ResourceType kind)
+        {
+            return kind == ResourceType.Ironium || kind == ResourceType.Boranium || kind == ResourceType.Germanium;
+        }
+
+        private static int Mineral(Resources minerals, ResourceType kind)
+        {
+            switch (kind)
+            {
+                case ResourceType.Ironium:
+                    return minerals.Ironium;
+                case ResourceType.Boranium:
+                    return minerals.Boranium;
+                case ResourceType.Germanium:
+                    return minerals.Germanium;
+                default:
+                    return 0;
+            }
         }
 
         /// <summary>
