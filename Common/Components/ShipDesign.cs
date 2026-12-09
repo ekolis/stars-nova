@@ -174,6 +174,29 @@ namespace Nova.Common.Components
         }
 
         /// <summary>
+        /// The fuel this ship makes each year, in mg: 200 for a Fuel Transport or Super-Fuel
+        /// Xport hull, 50 for each Anti-matter Generator.
+        /// </summary>
+        public int FuelGeneration
+        {
+            get
+            {
+                if (Summary.Properties.Count == 0)
+                {
+                    Update();
+                }
+                if (Summary.Properties.ContainsKey("Fuel"))
+                {
+                    return ((Fuel)Summary.Properties["Fuel"]).Generation;
+                }
+                else
+                {
+                    return 0;
+                }
+            }
+        }
+
+        /// <summary>
         /// Get the total cargo capacity of this design.
         /// </summary>
         public int CargoCapacity
@@ -388,8 +411,12 @@ namespace Nova.Common.Components
 
         /// <summary>
         /// Get if this is a starbase that can provide unlimited fuel.
-        /// TODO (priority 4) - Fuel transports can refuel too. So can ships with an anti-mater generator (IT component?).
         /// </summary>
+        /// <remarks>
+        /// Fuel transports and anti-matter generators don't fill other fleets' tanks: they make
+        /// fuel for their own fleet each year (see FuelGeneration and Fleet.GenerateFuel), and
+        /// other fleets take it through a fuel transfer.
+        /// </remarks>
         public bool CanRefuel
         {
             get
@@ -640,18 +667,27 @@ namespace Nova.Common.Components
             // Start by copying the basic properties of the hull
             Summary = new Component(Blueprint);
 
+            // The copy brings the hull's own extra properties too (the fuel transports' fuel
+            // making, the mine layers' efficiency). Take them out: they are added once below.
+            // A fuel transport's "makes 200 mg a year" used to stand in for its fuel tank
+            // (so it held 0 mg) and was then counted a second time.
+            foreach (string key in Blueprint.Properties.Keys)
+            {
+                if (key != "Hull")
+                {
+                    Summary.Properties.Remove(key);
+                }
+            }
+
             // Add those properties which are included with the hull
 
             IntegerProperty armor = new IntegerProperty(Hull.ArmorStrength);
             Summary.Properties.Add("Armor", armor);
             IntegerProperty cargo = new IntegerProperty(Hull.BaseCargo);
             Summary.Properties.Add("Cargo", cargo);
+            Fuel fuel = new Fuel(Hull.FuelCapacity, 0);
+            Summary.Properties.Add("Fuel", fuel);
 
-            if ( ! Summary.Properties.ContainsKey("Fuel"))
-            {
-                Fuel fuel = new Fuel(Hull.FuelCapacity, 0);
-                Summary.Properties.Add("Fuel", fuel);
-            }
             // Check any non Hull properties of the ShipHull
             foreach (string key in Blueprint.Properties.Keys)
             {

@@ -328,6 +328,12 @@ namespace Nova.Server
             {
                 fleet.FuelAvailable = fleet.TotalFuelCapacity;
             }
+            else
+            {
+                // As in Stars!, fuel transports and anti-matter generators make fuel for
+                // their own fleet each year (200 mg a transport, 50 mg a generator).
+                fleet.GenerateFuel();
+            }
 
             // repair, TODO (priority 3) skip if fleet has no damage, if that is more efficient 
 
