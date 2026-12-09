@@ -294,6 +294,70 @@ namespace Nova.Tests.UnitTests
         }
 
         // ---------------------------------------------------------------------
+        // The planet panel
+        // ---------------------------------------------------------------------
+
+        /// <summary>
+        /// The planet panel's mineral bars showed a planet's surface minerals only on your own
+        /// planets. On a planet you're mining they show what the year's scan saw, from the
+        /// report as the client reads it back from the intel file.
+        /// </summary>
+        [Test]
+        public void ThePlanetPanelShowsTheMinedMinerals()
+        {
+            AddMiner(empire, 1, Here);
+
+            GenerateTurn();
+            empire.StarReports["Rock"] = ThroughXml(empire.StarReports["Rock"]);
+
+            Assert.AreEqual(new Resources(310, 205, 103, 0), RemoteMiningTask.SurfaceMineralsSeen(empire, empire.StarReports["Rock"]));
+        }
+
+        [Test]
+        public void ThePlanetPanelShowsNoneWithoutAMiner()
+        {
+            AddMiner(empire, 1, Here);
+            MakeFleet(enemy, 2, MakeDesign(0x102, rating: 0, cargo: 100), Here, new NoTask());
+
+            GenerateTurn();
+
+            Assert.AreEqual(new Resources(), RemoteMiningTask.SurfaceMineralsSeen(enemy, enemy.StarReports["Rock"]));
+        }
+
+        /// <summary>
+        /// Once the miner stops, the next scan of the planet leaves its minerals out, so the
+        /// panel doesn't go on showing last year's.
+        /// </summary>
+        [Test]
+        public void WhenMiningStopsThePlanetPanelShowsNone()
+        {
+            Fleet miner = AddMiner(empire, 1, Here);
+            GenerateTurn();
+            Assume.That(empire.StarReports["Rock"].ResourcesOnHand, Is.Not.EqualTo(new Resources()));
+
+            miner.Waypoints[0].Task = new NoTask();
+            GenerateTurn();
+
+            Assert.AreEqual(new Resources(), RemoteMiningTask.SurfaceMineralsSeen(empire, empire.StarReports["Rock"]));
+        }
+
+        /// <summary>
+        /// Your own planets show the planet itself, as before, so the bars follow the Cargo
+        /// dialog and production during the turn.
+        /// </summary>
+        [Test]
+        public void YourOwnPlanetShowsThePlanetItself()
+        {
+            rock.Owner = Me;
+            rock.Colonists = 10000;
+            empire.OwnedStars.Add(rock);
+            StarIntel report = SeeRock(empire);
+            report.ResourcesOnHand = new Resources(1, 2, 3, 0);
+
+            Assert.AreSame(rock.ResourcesOnHand, RemoteMiningTask.SurfaceMineralsSeen(empire, rock.GenerateReport(ScanLevel.Owned, ThisYear)));
+        }
+
+        // ---------------------------------------------------------------------
         // The Cargo dialog's transfer
         // ---------------------------------------------------------------------
 

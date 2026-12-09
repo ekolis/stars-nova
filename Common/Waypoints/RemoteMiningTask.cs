@@ -149,6 +149,28 @@ namespace Nova.Common.Waypoints
             return false;
         }
 
+        /// <summary>
+        /// The surface minerals an empire knows of on a planet, for the planet panel's bars:
+        /// its own planet's, or those of an uninhabited planet it's remote mining, as the
+        /// year's scan saw them (the scan step puts them in the report only there). Other
+        /// planets show none.
+        /// </summary>
+        public static Resources SurfaceMineralsSeen(EmpireData empire, StarIntel planet)
+        {
+            if (planet.Owner == empire.Id && empire.OwnedStars.Contains(planet.Name))
+            {
+                return empire.OwnedStars[planet.Name].ResourcesOnHand;
+            }
+
+            StarIntel report;
+            if (empire.StarReports.TryGetValue(planet.Name, out report) && report.ResourcesOnHand != null)
+            {
+                return report.ResourcesOnHand;
+            }
+
+            return new Resources();
+        }
+
         private static bool MayMineOwnPlanet(Fleet fleet, Star star, EmpireData sender)
         {
             return star.Owner == fleet.Owner
