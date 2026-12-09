@@ -294,6 +294,18 @@ namespace Nova.Common
 
             return mineCount;
         }
+
+        /// <summary>
+        /// The fleet's remote mining rating: every ship's mining robots, times the number of
+        /// those ships. (Remote mining caps what a fleet mines at RemoteMiningTask.MaxMiningRate.)
+        /// </summary>
+        public int MiningRate
+        {
+            get
+            {
+                return tokens.Values.Sum(token => token.Design.MiningRate * token.Quantity);
+            }
+        }
         
         /// <summary>
         /// Return the penetrating range scan capability of the fleet.

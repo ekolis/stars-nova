@@ -158,6 +158,9 @@ namespace Nova.Common.Waypoints
                 case "layminestask":
                     Task = new LayMinesTask(node);
                     break;
+                case "remoteminingtask":
+                    Task = new RemoteMiningTask(node);
+                    break;
                 case "scraptask":
                     Task = new ScrapTask(node);
                     break;

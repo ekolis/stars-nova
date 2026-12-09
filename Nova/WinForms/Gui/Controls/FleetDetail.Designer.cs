@@ -565,7 +565,8 @@ namespace Nova.WinForms.Gui
             "Invade",
             "Scrap",
             "Unload Cargo",
-            "Lay Mines"});
+            "Lay Mines",
+            "Remote Mining"});
             this.WaypointTasks.Location = new System.Drawing.Point(7, 19);
             this.WaypointTasks.Name = "WaypointTasks";
             this.WaypointTasks.Size = new System.Drawing.Size(152, 21);

@@ -112,9 +112,11 @@ namespace Nova.Server
             // ToDo: ScrapFleetStep / foreach ITurnStep for waypoint 0. Own TurnStep-List for Waypoint 0?
             new ScrapFleetStep().Process(serverState);
 
-            // Only a fleet that ends the year where it started lays mines.
+            // Only a fleet that ends the year where it started lays mines, or mines remotely.
             MineLayingStep mineLaying = new MineLayingStep();
             mineLaying.NoteStartPositions(serverState);
+            RemoteMiningStep remoteMining = new RemoteMiningStep();
+            remoteMining.NoteStartPositions(serverState);
 
             foreach (Fleet fleet in serverState.IterateAllFleets())
             {
@@ -135,7 +137,9 @@ namespace Nova.Server
 
             serverState.CleanupFleets();
 
-            // As in Stars!, mines are laid once battles are over, and then every minefield decays.
+            // As in Stars!, remote mining comes once battles are over, then mines are laid,
+            // and then every minefield decays.
+            remoteMining.Process(serverState);
             mineLaying.Process(serverState);
             new MinefieldDecayStep().Process(serverState);
 
@@ -494,10 +498,10 @@ namespace Nova.Server
                     
                     serverState.AllMessages.AddRange(waypointZero.Task.Messages);
                     
-                    // Task is done, clear it. Lay Mines is a standing order instead: it stays
-                    // with the waypoint, and MineLayingStep lays mines each year the fleet
-                    // spends there without moving.
-                    if (!(taskValid && waypointZero.Task is LayMinesTask))
+                    // Task is done, clear it. Lay Mines and Remote Mining are standing orders
+                    // instead: they stay with the waypoint, and MineLayingStep lays mines (or
+                    // RemoteMiningStep mines) each year the fleet spends there without moving.
+                    if (!(taskValid && (waypointZero.Task is LayMinesTask || waypointZero.Task is RemoteMiningTask)))
                     {
                         waypointZero.Task = new NoTask();
                     }

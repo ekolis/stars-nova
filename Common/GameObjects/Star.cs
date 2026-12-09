@@ -39,6 +39,13 @@ namespace Nova.Common
         public bool HasFleetsInOrbit;
         public ProductionQueue ManufacturingQueue;
         public Resources MineralConcentration;
+
+        /// <summary>
+        /// For each mineral, the kT remote mining has taken since its concentration last fell a
+        /// point (see MineRemotely). Saved only when there is some.
+        /// </summary>
+        public Resources DepletionProgress;
+
         public Resources ResourcesOnHand;
         public Fleet Starbase;
 
@@ -105,6 +112,7 @@ namespace Nova.Common
             this.Starbase = null;
             this.ManufacturingQueue = new ProductionQueue();
             this.MineralConcentration = new Resources();
+            this.DepletionProgress = new Resources();
             this.ResourcesOnHand = new Resources();
             Type = ItemType.Star;
         }
@@ -498,6 +506,82 @@ namespace Nova.Common
             return mined;
         }
 
+        /// <summary>
+        /// A year's remote mining here (see RemoteMiningTask), by mining robots of a given
+        /// total rating. What's mined lands on the surface, and wears the concentrations down.
+        /// </summary>
+        /// <param name="miningRate">The robots' rating, added up (a Robo-Miner is 12).</param>
+        /// <returns>The kT of each mineral mined.</returns>
+        /// <remarks>
+        /// As in Stars!: each mineral yields rating x concentration / 100 kT, rounded to the
+        /// nearest kT, from the concentration the year starts at. No race's mine efficiency
+        /// applies (Stars! mines remotely at the standard 10 kT per 10 mines for everyone).
+        /// A concentration falls a point for every KilotonsPerConcentrationPoint kT mined, and
+        /// what falls short of a point is kept for the next year in DepletionProgress. (Planet
+        /// mines, in Mine, still drop it each year.) It never falls below 1.
+        /// </remarks>
+        public Resources MineRemotely(int miningRate)
+        {
+            Resources mined = new Resources();
+            mined.Ironium = MineRemotely(miningRate, ref MineralConcentration.Ironium, ref DepletionProgress.Ironium);
+            mined.Boranium = MineRemotely(miningRate, ref MineralConcentration.Boranium, ref DepletionProgress.Boranium);
+            mined.Germanium = MineRemotely(miningRate, ref MineralConcentration.Germanium, ref DepletionProgress.Germanium);
+
+            ResourcesOnHand.Ironium += mined.Ironium;
+            ResourcesOnHand.Boranium += mined.Boranium;
+            ResourcesOnHand.Germanium += mined.Germanium;
+
+            return mined;
+        }
+
+        /// <summary>
+        /// The kT that must be mined to lower a mineral's concentration by a point: 12500 / the
+        /// concentration, as in Stars!. Above 100% it counts as 100, from 24% down to 5% as 25,
+        /// and below 5% as 10.
+        /// </summary>
+        public static int KilotonsPerConcentrationPoint(int concentration)
+        {
+            int divisor = concentration;
+            if (divisor > 100)
+            {
+                divisor = 100;
+            }
+            else if (divisor < 5)
+            {
+                divisor = 10;
+            }
+            else if (divisor < 25)
+            {
+                divisor = 25;
+            }
+
+            return 12500 / divisor;
+        }
+
+        private static int MineRemotely(int miningRate, ref int concentration, ref int progress)
+        {
+            if (miningRate <= 0 || concentration <= 0)
+            {
+                return 0;
+            }
+
+            int mined = (int)(((long)miningRate * concentration + 50) / 100);
+
+            progress += mined;
+            while (concentration > 1 && progress >= KilotonsPerConcentrationPoint(concentration))
+            {
+                progress -= KilotonsPerConcentrationPoint(concentration);
+                concentration--;
+            }
+
+            if (concentration <= 1)
+            {
+                progress = 0; // nothing left to wear down
+            }
+
+            return mined;
+        }
+
         public int Defenses
         {
             set
@@ -581,6 +665,7 @@ namespace Nova.Common
             : base(node)
         {
             Starbase = null;
+            DepletionProgress = new Resources(); // older saves have none
 
             XmlNode mainNode = node.FirstChild;
 
@@ -599,6 +684,9 @@ namespace Nova.Common
                             break;
                         case "mineralconcentration":
                             MineralConcentration = new Resources(mainNode);
+                            break;
+                        case "depletionprogress":
+                            DepletionProgress = new Resources(mainNode);
                             break;
                         case "resourcesonhand":
                             ResourcesOnHand = new Resources(mainNode);
@@ -697,6 +785,11 @@ namespace Nova.Common
             xmlelStar.AppendChild(ManufacturingQueue.ToXml(xmldoc));
 
             xmlelStar.AppendChild(MineralConcentration.ToXml(xmldoc, "MineralConcentration"));
+
+            if (DepletionProgress.Ironium != 0 || DepletionProgress.Boranium != 0 || DepletionProgress.Germanium != 0)
+            {
+                xmlelStar.AppendChild(DepletionProgress.ToXml(xmldoc, "DepletionProgress"));
+            }
 
             xmlelStar.AppendChild(ResourcesOnHand.ToXml(xmldoc, "ResourcesOnHand"));
 

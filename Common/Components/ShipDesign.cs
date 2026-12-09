@@ -534,6 +534,26 @@ namespace Nova.Common.Components
 
             return (int)(MineLayerFor(kind).LayerRate * efficiency);
         }
+
+        /// <summary>
+        /// This ship's remote mining rating: its mining robots' ratings added up (a Robo-Miner
+        /// is 12). At 100% concentration a ship mines that many kT of each mineral a year.
+        /// </summary>
+        public int MiningRate
+        {
+            get
+            {
+                Update();
+
+                IntegerProperty robots = null;
+                if (Summary != null && Summary.Properties.ContainsKey("Mining Robot"))
+                {
+                    robots = Summary.Properties["Mining Robot"] as IntegerProperty;
+                }
+
+                return robots == null ? 0 : robots.Value;
+            }
+        }
         
         /// <summary>
         /// Get if this ship has weapons.
@@ -809,6 +829,7 @@ namespace Nova.Common.Components
                 case "Driver":
                 case "Fuel":
                 case "Jammer":
+                case "Mining Robot":
                 case "Movement":
                 case "Orbital Adjuster":
                 case "Radiation":
